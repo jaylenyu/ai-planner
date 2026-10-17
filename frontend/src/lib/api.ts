@@ -399,6 +399,21 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
+  exchangeOAuthCode: (code: string) =>
+    requestRaw<{ access_token: string; refresh_token: string }>(
+      "/auth/oauth/exchange",
+      {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+      },
+    ),
+  // keepalive: 페이지 이동 중에도 요청이 끝까지 전송된다
+  logout: (refreshToken: string) =>
+    requestRaw<void>("/auth/logout", {
+      method: 'POST',
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      keepalive: true,
+    }),
   loginAdmin: (email: string, password: string) =>
     requestAppRaw<{
       ok: true;

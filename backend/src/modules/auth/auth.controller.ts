@@ -25,6 +25,7 @@ import { CurrentUser } from './current-user.decorator';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { OAuthExchangeDto } from './dto/oauth-exchange.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { RequestEmailCodeDto } from './dto/request-email-code.dto';
@@ -120,10 +121,8 @@ export class AuthController {
     }
 
     // Normal OAuth login flow
-    const tokens = await this.authService.oauthLogin(user);
-    res.redirect(
-      `${this.getFrontendUrl()}/auth/callback?access_token=${tokens.access_token}&refresh_token=${tokens.refresh_token}`,
-    );
+    const code = await this.authService.createOAuthLoginCode(user);
+    res.redirect(`${this.getFrontendUrl()}/auth/callback?code=${code}`);
   }
 
   // ── 이메일 인증 ─────────────────────────────────────────────────
@@ -189,6 +188,12 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   refresh(@Body() dto: RefreshDto) {
     return this.authService.refreshTokens(dto.refresh_token);
+  }
+
+  @Post('oauth/exchange')
+  @HttpCode(HttpStatus.OK)
+  exchangeOAuthCode(@Body() dto: OAuthExchangeDto) {
+    return this.authService.exchangeOAuthLoginCode(dto.code);
   }
 
   @Post('logout')

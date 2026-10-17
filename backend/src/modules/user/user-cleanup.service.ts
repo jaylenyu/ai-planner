@@ -8,6 +8,29 @@ export class UserCleanupService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  @Cron('30 18 * * *') // 03:30 KST = 18:30 UTC
+  async deleteExpiredTokens() {
+    if (process.env.SCHEDULER_ENABLED === 'false') {
+      return;
+    }
+
+    const now = new Date();
+    const [refresh, reset, oauthCodes] = await this.prisma.$transaction([
+      this.prisma.refreshToken.deleteMany({
+        where: { expiresAt: { lt: now } },
+      }),
+      this.prisma.passwordResetToken.deleteMany({
+        where: { OR: [{ expiresAt: { lt: now } }, { used: true }] },
+      }),
+      this.prisma.oAuthLoginCode.deleteMany({
+        where: { expiresAt: { lt: now } },
+      }),
+    ]);
+    this.logger.log(
+      `Deleted expired tokens: refresh=${refresh.count}, reset=${reset.count}, oauthCode=${oauthCodes.count}`,
+    );
+  }
+
   @Cron('0 18 * * *') // 03:00 KST = 18:00 UTC
   async hardDeleteExpiredUsers() {
     if (process.env.SCHEDULER_ENABLED === 'false') {
