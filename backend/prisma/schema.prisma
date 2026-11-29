@@ -37,7 +37,8 @@ model User {
   notifications       Notification[]
   refreshTokens       RefreshToken[]
   resetTokens         PasswordResetToken[]
-  deletedAt                 DateTime?
+  oauthLoginCodes     OAuthLoginCode[]
+  deletedAt                DateTime?
   inAppNotificationsEnabled Boolean              @default(true)
   emailNotificationsEnabled Boolean              @default(true)
   createdAt                 DateTime             @default(now())
@@ -50,6 +51,16 @@ model RefreshToken {
   token     String   @unique
   userId    String
   user      User     @relation(fields: [userId], references: [id])
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// OAuth 콜백 URL에 토큰 대신 싣는 1회용 교환 코드 (SHA-256 해시 저장)
+model OAuthLoginCode {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
 }
