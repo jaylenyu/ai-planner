@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -269,7 +270,7 @@ class PlanServiceTest {
             return List.of(item("p-a", "A식당"), item("p-a", "스타벅스 홍대점"));
         });
         PipelineResult result = new PipelineResult("홍대 데이트", List.of(), List.of(), 0, List.of(), 0);
-        when(aiService.runPipeline(any(), any(), any())).thenReturn(result);
+        when(aiService.runPipeline(any(), any(), nullable(DiversityHistory.class))).thenReturn(result);
         when(plans.saveAndFlush(any(Plan.class))).thenAnswer(inv -> {
             Plan saved = inv.getArgument(0);
             saved.setId("plan-1");

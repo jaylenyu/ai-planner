@@ -3,6 +3,7 @@ package us.dateplanner.db;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManagerFactory;
@@ -21,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 import us.dateplanner.ai.AiService;
+import us.dateplanner.ai.model.DiversityHistory;
 import us.dateplanner.ai.model.PipelineResult;
 import us.dateplanner.ai.model.ScheduleItem;
 import us.dateplanner.category.CategoryService;
@@ -111,7 +113,7 @@ class DomainFlowIT {
     }
 
     private String generatePersonal(String userId, String rawInput) {
-        when(aiService.runPipeline(any(), any(), any())).thenReturn(new PipelineResult("요약", List.of(
+        when(aiService.runPipeline(any(), any(), nullable(DiversityHistory.class))).thenReturn(new PipelineResult("요약", List.of(
                 scheduleItem(1, "A"), scheduleItem(2, "B"), scheduleItem(3, "C")), List.of(), 120, List.of(), 0.001));
         return planService.generate(userId, new GeneratePlanRequest(rawInput, "date", null)).planId();
     }
