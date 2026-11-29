@@ -50,3 +50,11 @@ tasks.withType<Test> {
     useJUnitPlatform()
     jvmArgs("-Duser.timezone=UTC")
 }
+
+// regions.json 은 12단계(backend/ 제거)까지 복사하지 않고 NestJS 원본 경로를 빌드 시에만 classpath:regions/ 로 포함한다.
+tasks.processResources {
+    from("../backend/src/shared/region") {
+        include("regions.json")
+        into("regions")
+    }
+}
