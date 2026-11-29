@@ -1,0 +1,116 @@
+server:
+  port: ${PORT:4000}
+  shutdown: graceful
+
+spring:
+  application:
+    name: ai-planner
+  # DATABASE_URL (postgresql://user:pass@host:port/db) is converted to JDBC by
+  # DatabaseUrlEnvironmentPostProcessor; this is only the fallback for local dev.
+  datasource:
+    url: jdbc:postgresql://localhost:5432/postgres
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+      naming:
+        # Keep Prisma's camelCase / PascalCase identifiers as-is.
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    properties:
+      hibernate:
+        # Tables/columns are case-sensitive in Postgres ("User", "order", ...).
+        globally_quoted_identifiers: true
+        jdbc:
+          time_zone: UTC
+        type:
+          # Prisma DateTime columns are TIMESTAMP(3) without time zone (UTC).
+          preferred_instant_jdbc_type: TIMESTAMP
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Production DB already has the Prisma schema: baseline it as V1 and skip V1__baseline.sql.
+    baseline-on-migrate: true
+    baseline-version: "1"
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+    serialization:
+      write-dates-as-timestamps: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_TLS:false}
+  mail:
+    host: ${EMAIL_HOST:}
+    port: ${EMAIL_PORT:587}
+    username: ${EMAIL_USER:}
+    password: ${EMAIL_PASS:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
+app:
+  url: ${APP_URL:http://localhost:3000}
+  frontend-url: ${FRONTEND_URL:http://localhost:3000}
+  cors-origin: ${CORS_ORIGIN:http://localhost:3000}
+  jwt:
+    secret: ${JWT_SECRET:}
+    expires-in: ${JWT_EXPIRES_IN:15m}
+  # NOTE: unused in NestJS (refresh lifetime is hard-coded to 30 days); kept for parity.
+  refresh-token-expires-days: ${REFRESH_TOKEN_EXPIRES_DAYS:30}
+  link-token-secret: ${LINK_TOKEN_SECRET:}
+  openrouter-api-key: ${OPENROUTER_API_KEY:}
+  turnstile-secret-key: ${TURNSTILE_SECRET_KEY:}
+  naver-search:
+    client-id: ${NAVER_SEARCH_CLIENT_ID:}
+    client-secret: ${NAVER_SEARCH_CLIENT_SECRET:}
+  kakao-rest-api-key: ${KAKAO_REST_API_KEY:}
+  toss-secret-key: ${TOSS_SECRET_KEY:}
+  daily-api-limit: ${DAILY_API_LIMIT:500}
+  monthly-api-budget: ${MONTHLY_API_BUDGET:1.5}
+  scheduler-enabled: ${SCHEDULER_ENABLED:true}
+  email:
+    from: ${EMAIL_FROM:DatePlanner <no-reply@dateplanner.com>}
+    secure: ${EMAIL_SECURE:false}
+    support-email: ${SUPPORT_EMAIL:}
+  oauth:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      callback-url: ${GOOGLE_CALLBACK_URL:}
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+      callback-url: ${KAKAO_CALLBACK_URL:}
+    naver:
+      client-id: ${NAVER_CLIENT_ID:}
+      client-secret: ${NAVER_CLIENT_SECRET:}
+      callback-url: ${NAVER_CALLBACK_URL:}
+  redis:
+    host: ${REDIS_HOST:}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    tls: ${REDIS_TLS:false}
+  aws:
+    region: ${AWS_REGION:}
+    access-key-id: ${AWS_ACCESS_KEY_ID:}
+    secret-access-key: ${AWS_SECRET_ACCESS_KEY:}
+    cloudwatch-log-group-backend: ${CLOUDWATCH_LOG_GROUP_BACKEND:/ai-planner/backend}
+    cloudwatch-log-group-frontend: ${CLOUDWATCH_LOG_GROUP_FRONTEND:/ai-planner/frontend}
+  ga4:
+    property-id: ${GA4_PROPERTY_ID:}
+    client-email: ${GA4_CLIENT_EMAIL:}
+    private-key: ${GA4_PRIVATE_KEY:}
+  sentry:
+    dsn: ${SENTRY_DSN:}
+    org: ${SENTRY_ORG:}
+    project: ${SENTRY_PROJECT:}
+    auth-token: ${SENTRY_AUTH_TOKEN:}
