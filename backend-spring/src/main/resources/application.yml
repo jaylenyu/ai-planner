@@ -78,7 +78,7 @@ app:
   monthly-api-budget: ${MONTHLY_API_BUDGET:1.5}
   scheduler-enabled: ${SCHEDULER_ENABLED:true}
   email:
-    from: ${EMAIL_FROM:DatePlanner <no-reply@dateplanner.com>}
+    from: ${EMAIL_FROM:DatePlanner <no-reply@date-planner.us>}
     secure: ${EMAIL_SECURE:false}
     support-email: ${SUPPORT_EMAIL:}
   oauth:

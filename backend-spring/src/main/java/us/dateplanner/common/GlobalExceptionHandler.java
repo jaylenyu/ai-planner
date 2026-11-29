@@ -26,6 +26,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Map<String, Object>> handleApi(ApiException e) {
+        if (e.isMessageOnly()) {
+            return ResponseEntity.status(e.getStatus()).body(Map.of("message", e.getMessage()));
+        }
         return respond(e.getStatus(), e.getMessage());
     }
 

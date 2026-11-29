@@ -35,12 +35,17 @@ public class JwtService {
 
     /** Claims: sub, nickname, role, adminReadOnly (+ email when present), like AuthService.generateTokenPair. */
     public String issueAccessToken(Map<String, Object> claims, String userId) {
+        return issueToken(claims, userId, expiresIn);
+    }
+
+    /** Same signing key, custom lifetime (e.g. the 5-minute password_setup verify token). */
+    public String issueToken(Map<String, Object> claims, String subject, Duration ttl) {
         Date now = new Date();
         return Jwts.builder()
                 .claims(claims)
-                .subject(userId)
+                .subject(subject)
                 .issuedAt(now)
-                .expiration(new Date(now.getTime() + expiresIn.toMillis()))
+                .expiration(new Date(now.getTime() + ttl.toMillis()))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
     }

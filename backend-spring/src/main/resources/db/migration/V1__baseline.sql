@@ -350,3 +350,19 @@ SET "nickname" = COALESCE(NULLIF(split_part("email", '@', 1), ''), 'user-' || su
 ALTER TABLE "User" ALTER COLUMN "nickname" SET NOT NULL;
 ALTER TABLE "User" ALTER COLUMN "email" DROP NOT NULL;
 
+-- ==== 20261017000000_hash_tokens_sha256_and_oauth_login_code ====
+-- (the DELETEs of old bcrypt token rows are irrelevant on a fresh schema)
+CREATE TABLE "OAuthLoginCode" (
+    "id" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "OAuthLoginCode_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "OAuthLoginCode_code_key" ON "OAuthLoginCode"("code");
+
+ALTER TABLE "OAuthLoginCode" ADD CONSTRAINT "OAuthLoginCode_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
