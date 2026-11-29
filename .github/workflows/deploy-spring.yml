@@ -1,0 +1,180 @@
+name: Deploy Spring Backend (draft, manual only)
+
+# 초안: workflow_dispatch 전용. push/PR 등 자동 트리거를 추가하지 말 것.
+# 서버의 compose.yml/.env 구조는 저장소에 없으므로 "서버 확인 필요" 항목은 backend-spring/DEPLOY.md 참고.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '배포 대상'
+        type: choice
+        options: [test, prod]
+        default: test
+      deploy:
+        description: 'true면 이미지 빌드 후 서버에 실제 배포 (false면 이미지 빌드/푸시까지만)'
+        type: boolean
+        default: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/ai-planner-backend
+  # NestJS 이미지(:latest/:canary/:<sha>)를 덮어쓰지 않도록 Spring은 별도 태그 접두사를 쓴다
+  TAG: spring-${{ github.sha }}
+
+concurrency:
+  group: deploy-spring-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Push Spring Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Spring image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: backend-spring/Dockerfile
+          push: true
+          tags: ${{ env.IMAGE_BACKEND }}:${{ env.TAG }}
+          cache-from: type=gha,scope=backend-spring
+          cache-to: type=gha,scope=backend-spring,mode=max
+
+  deploy:
+    name: Deploy Spring to EC2
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: ${{ inputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve target
+        id: target
+        run: |
+          if [ "${{ inputs.target }}" = "prod" ]; then
+            {
+              echo "stack_dir=/srv/apps/ai-planner"
+              echo "backend=ai-planner-backend"
+              echo "postgres=ai-planner-postgres"
+              echo "strict=1"
+            } >> "$GITHUB_OUTPUT"
+          else
+            # TODO(서버 확인 필요): test 스택 디렉터리/DB 컨테이너명
+            {
+              echo "stack_dir=/srv/apps/ai-planner-test"
+              echo "backend=ai-planner-backend-test"
+              echo "postgres=ai-planner-postgres"
+              echo "strict=0"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pull Spring image (이전 이미지는 지우지 않음)
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 180s
+          script: |
+            set -euo pipefail
+            echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            # 롤백용으로 현재 실행 중인 이미지를 고정 태그로 보존 (기존 `image prune -af`를 쓰지 않는다)
+            CURRENT=$(docker inspect --format '{{.Image}}' ${{ steps.target.outputs.backend }} 2>/dev/null || true)
+            if [ -n "$CURRENT" ]; then
+              docker tag "$CURRENT" ${{ env.IMAGE_BACKEND }}:rollback-$(date -u +%Y%m%d%H%M%S)
+            fi
+
+            docker pull ${{ env.IMAGE_BACKEND }}:${{ env.TAG }}
+
+            # dangling 이미지만 정리하고, rollback-* 최근 3개를 제외한 나머지 rollback 태그를 삭제
+            docker image prune -f >/dev/null 2>&1 || true
+            docker images --format '{{.Repository}}:{{.Tag}}' ${{ env.IMAGE_BACKEND }} \
+              | grep ':rollback-' | sort -r | tail -n +4 | xargs -r docker rmi || true
+
+      - name: Switch backend to Spring image
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 180s
+          script: |
+            set -euo pipefail
+            STACK_DIR=${{ steps.target.outputs.stack_dir }}
+            # TODO(서버 확인 필요): compose.yml의 backend image가 ${BACKEND_IMAGE} 같은 변수로 바뀌어 있어야 한다.
+            #   또한 command(prisma migrate deploy)/regions.json 볼륨/mem_limit(128m)/healthcheck start_period 수정 필요.
+            ENV_FILE=$STACK_DIR/.env
+            touch "$ENV_FILE"
+            grep -v '^BACKEND_IMAGE=' "$ENV_FILE" > "$ENV_FILE.tmp" || true
+            echo "BACKEND_IMAGE=${{ env.IMAGE_BACKEND }}:${{ env.TAG }}" >> "$ENV_FILE.tmp"
+            mv "$ENV_FILE.tmp" "$ENV_FILE"
+            docker compose -f "$STACK_DIR/compose.yml" --env-file "$ENV_FILE" up -d --no-build backend
+
+      - name: Health check
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 240s
+          script: |
+            set -euo pipefail
+            NAME=${{ steps.target.outputs.backend }}
+            COUNT=0
+            until docker inspect --format='{{.State.Health.Status}}' "$NAME" 2>/dev/null | grep -q "healthy"; do
+              COUNT=$((COUNT + 1))
+              if [ "$COUNT" -ge 30 ]; then
+                echo "backend failed to become healthy"
+                docker logs --tail 50 "$NAME"
+                exit 1
+              fi
+              echo "Waiting for backend... ($COUNT/30)"
+              sleep 4
+            done
+            echo "backend healthy!"
+
+      - name: Upload smoke script
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          source: .github/scripts/smoke-plan-generate.sh
+          target: /tmp/
+          strip_components: 2
+          overwrite: true
+
+      - name: Smoke test
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 180s
+          script: |
+            set -euo pipefail
+            SMOKE_STRICT=${{ steps.target.outputs.strict }} \
+              bash /tmp/smoke-plan-generate.sh \
+              ${{ steps.target.outputs.backend }} ${{ steps.target.outputs.postgres }}
+            rm -f /tmp/smoke-plan-generate.sh
