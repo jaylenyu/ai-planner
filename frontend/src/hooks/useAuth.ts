@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { api, authApi, ApiError } from '../lib/api';
+import { authApi, ApiError } from '../lib/api';
 import { event } from '../lib/ga4';
 import {
   useAuthStore,
@@ -38,16 +38,14 @@ export function useAuth() {
     }
   };
 
+  // 로컬 토큰을 먼저 지우고 서버 폐기 요청은 기다리지 않는다 (화면 전환이 서버 응답에 묶이지 않도록)
   const logout = async () => {
-    try {
-      const refreshToken = useAuthStore.getState().refreshToken;
-      if (refreshToken) {
-        await api.post('/auth/logout', { refresh_token: refreshToken });
-      }
-    } catch {
-      // 로그아웃 실패해도 로컬 토큰은 삭제
-    } finally {
-      useAuthStore.getState().clearTokens();
+    const refreshToken = useAuthStore.getState().refreshToken;
+    useAuthStore.getState().clearTokens();
+    if (refreshToken) {
+      void authApi.logout(refreshToken).catch(() => {
+        // 서버 폐기 실패는 무시 (토큰은 만료 시 정리됨)
+      });
     }
   };
 

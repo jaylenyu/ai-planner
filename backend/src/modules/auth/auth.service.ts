@@ -74,6 +74,11 @@ export class AuthService {
     return !user.isSuspended && !user.deletedAt;
   }
 
+  // 서버가 만든 고엔트로피 난수 토큰은 느린 해시가 필요 없다. 결정적 해시로 저장해 unique 인덱스로 바로 조회한다.
+  private hashToken(raw: string): string {
+    return crypto.createHash('sha256').update(raw).digest('hex');
+  }
+
   private async generateTokenPair(
     userId: string,
     email: string | null,
@@ -95,13 +100,12 @@ export class AuthService {
     });
 
     const rawRefresh = crypto.randomBytes(40).toString('hex');
-    const hashedRefresh = await bcrypt.hash(rawRefresh, 10);
 
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 30);
 
     await this.prisma.refreshToken.create({
-      data: { token: hashedRefresh, userId, expiresAt },
+      data: { token: this.hashToken(rawRefresh), userId, expiresAt },
     });
 
     return { access_token, refresh_token: rawRefresh };
@@ -290,15 +294,12 @@ export class AuthService {
     });
   }
 
-  async oauthLogin(user: {
+  // OAuth 콜백 URL에는 토큰 대신 60초짜리 1회용 코드를 싣는다 (방문 기록·로그·분석 도구 유출 방지).
+  async createOAuthLoginCode(user: {
     id: string;
-    email: string | null;
-    nickname?: string;
-    role: 'USER' | 'ADMIN';
     isSuspended?: boolean;
     deletedAt?: Date | null;
-    adminReadOnly?: boolean;
-  }) {
+  }): Promise<string> {
     if (
       !this.isAccountAccessible({
         isSuspended: user.isSuspended ?? false,
@@ -307,51 +308,71 @@ export class AuthService {
     ) {
       throw new ForbiddenException('정지되었거나 탈퇴한 계정입니다.');
     }
+    const rawCode = crypto.randomBytes(32).toString('hex');
+    await this.prisma.oAuthLoginCode.create({
+      data: {
+        code: this.hashToken(rawCode),
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 60 * 1000),
+      },
+    });
+    return rawCode;
+  }
+
+  async exchangeOAuthLoginCode(rawCode: string) {
+    const stored = await this.prisma.oAuthLoginCode.findUnique({
+      where: { code: this.hashToken(rawCode) },
+      include: { user: true },
+    });
+    // deleteMany 결과로 1회 사용을 보장한다 (동시 교환 시 한쪽만 성공)
+    const { count } = stored
+      ? await this.prisma.oAuthLoginCode.deleteMany({
+          where: { id: stored.id },
+        })
+      : { count: 0 };
+    if (!stored || count === 0 || stored.expiresAt <= new Date()) {
+      throw new UnauthorizedException('유효하지 않거나 만료된 코드입니다.');
+    }
+    if (!this.isAccountAccessible(stored.user)) {
+      throw new ForbiddenException('정지되었거나 탈퇴한 계정입니다.');
+    }
     return this.tokensForUser({
-      id: user.id,
-      email: user.email,
-      nickname: user.nickname ?? '사용자',
-      role: user.role,
-      adminReadOnly: user.adminReadOnly ?? false,
+      id: stored.user.id,
+      email: stored.user.email,
+      nickname: stored.user.nickname,
+      role: stored.user.role as 'USER' | 'ADMIN',
+      adminReadOnly: stored.user.adminReadOnly,
     });
   }
 
   async refreshTokens(rawToken: string) {
-    const tokens = await this.prisma.refreshToken.findMany({
-      where: { expiresAt: { gt: new Date() } },
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { token: this.hashToken(rawToken) },
       include: { user: true },
     });
-
-    for (const stored of tokens) {
-      const match = await bcrypt.compare(rawToken, stored.token);
-      if (match) {
-        if (!this.isAccountAccessible(stored.user)) {
-          throw new ForbiddenException('정지되었거나 탈퇴한 계정입니다.');
-        }
-        await this.prisma.refreshToken.delete({ where: { id: stored.id } });
-        return this.tokensForUser({
-          id: stored.user.id,
-          email: stored.user.email,
-          nickname: stored.user.nickname,
-          role: stored.user.role as 'USER' | 'ADMIN',
-          adminReadOnly: stored.user.adminReadOnly,
-        });
-      }
+    // deleteMany 결과로 1회 사용을 보장한다 (동시 refresh 시 한쪽만 성공)
+    const { count } = stored
+      ? await this.prisma.refreshToken.deleteMany({ where: { id: stored.id } })
+      : { count: 0 };
+    if (!stored || count === 0 || stored.expiresAt <= new Date()) {
+      throw new UnauthorizedException('유효하지 않거나 만료된 토큰입니다.');
     }
-
-    throw new UnauthorizedException('유효하지 않거나 만료된 토큰입니다.');
+    if (!this.isAccountAccessible(stored.user)) {
+      throw new ForbiddenException('정지되었거나 탈퇴한 계정입니다.');
+    }
+    return this.tokensForUser({
+      id: stored.user.id,
+      email: stored.user.email,
+      nickname: stored.user.nickname,
+      role: stored.user.role as 'USER' | 'ADMIN',
+      adminReadOnly: stored.user.adminReadOnly,
+    });
   }
 
   async logout(rawToken: string) {
-    const tokens = await this.prisma.refreshToken.findMany();
-
-    for (const stored of tokens) {
-      const match = await bcrypt.compare(rawToken, stored.token);
-      if (match) {
-        await this.prisma.refreshToken.delete({ where: { id: stored.id } });
-        return;
-      }
-    }
+    await this.prisma.refreshToken.deleteMany({
+      where: { token: this.hashToken(rawToken) },
+    });
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
@@ -371,13 +392,12 @@ export class AuthService {
     }
 
     const rawToken = crypto.randomBytes(32).toString('hex');
-    const hashedToken = await bcrypt.hash(rawToken, 10);
 
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 1);
 
     const resetToken = await this.prisma.passwordResetToken.create({
-      data: { token: hashedToken, userId: user.id, expiresAt },
+      data: { token: this.hashToken(rawToken), userId: user.id, expiresAt },
     });
 
     try {
@@ -391,18 +411,13 @@ export class AuthService {
   }
 
   async resetPassword(dto: ResetPasswordDto) {
-    const activeTokens = await this.prisma.passwordResetToken.findMany({
-      where: { used: false, expiresAt: { gt: new Date() } },
+    const matched = await this.prisma.passwordResetToken.findFirst({
+      where: {
+        token: this.hashToken(dto.token),
+        used: false,
+        expiresAt: { gt: new Date() },
+      },
     });
-
-    let matched: (typeof activeTokens)[0] | null = null;
-    for (const stored of activeTokens) {
-      const match = await bcrypt.compare(dto.token, stored.token);
-      if (match) {
-        matched = stored;
-        break;
-      }
-    }
 
     if (!matched)
       throw new BadRequestException('유효하지 않거나 만료된 링크입니다.');
