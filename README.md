@@ -46,6 +46,59 @@ Nginx (TLS 종료, 도메인/경로 라우팅)
 2. 백엔드 AI 파이프라인이 입력 해석 → 장소 검색 → 후보 선택 → 동선 정렬 → 시간표 생성을 수행하고, 결과를 draft로 반환합니다. draft는 서버 메모리에 20분간 보관됩니다.
 3. 사용자가 저장하면 `POST /api/plan/save`가 draft를 개인 또는 워크스페이스 플랜으로 DB에 저장합니다.
 
+## 백엔드 마이그레이션 계획 (NestJS → Spring Boot)
+
+> 진행 중인 작업입니다. 아래 "백엔드 아키텍처" 이하의 NestJS 설명은 **전환 전 현행 기준**이며, prod 교체 후 Spring 기준으로 전면 교체합니다.
+
+### 목표와 결정 사항
+
+- `backend/`(NestJS 11 + Prisma 5)를 Java Spring Boot로 교체합니다. 프론트엔드 코드는 변경하지 않는 것이 목표이므로 **API 계약을 1:1로 보존**합니다.
+- 스택: Java 21, Spring Boot 3.x, Gradle(Kotlin DSL), Spring Data JPA, Flyway, Spring Security
+- 전환 방식: `backend-spring/`에 신규 구현 → **test.date-planner.us에 먼저 전체 배포·검증** → prod 일괄 교체
+- 기존 결함은 동작 동일 이식 후 별도 PR에서 수정합니다. 단, 외부 HTTP 호출 timeout은 이식 시 추가합니다.
+- AI 파이프라인은 기존 jest spec(약 2,300줄)을 JUnit5로 먼저 포팅해 골든 테스트로 삼은 뒤 로직을 이식합니다.
+
+### 보존할 API 계약
+
+- 전역 prefix `/api`, 단 `GET /health`는 prefix 없음. 포트 4000 유지
+- `Authorization: Bearer` JWT(HS256). 토큰 필드는 snake_case(`access_token`, `refresh_token`), 나머지는 camelCase
+- OAuth 콜백 경로 `/api/auth/{google,kakao,naver}/callback` 및 `FRONTEND_URL/auth/callback?access_token=&refresh_token=` redirect
+- 알 수 없는 요청 필드는 400, 에러 메시지는 기존 한글 문구와 `{message}` 형태, 429 응답은 `{message, limit, used, resetTime}`
+- `DELETE` 요청 body 수신, `/health` 응답 shape(200 + 본문 `degraded`)
+- CD 스모크 테스트가 grep하는 로그 문구(`Naver N, Kakao M`, `source=ai`) 유지
+- 기존 PostgreSQL 스키마를 그대로 사용(데이터 이전 없음, Flyway baseline)
+
+### 작업 체크리스트
+
+- [ ] 0. README에 마이그레이션 계획 추가
+- [ ] 1. 스캐폴딩 (`backend-spring/`, 환경변수 매핑, `/health`)
+- [ ] 2. DB 계층 (엔티티 12개, Flyway baseline, Testcontainers)
+- [ ] 3. 공통/보안 (JWT 필터, CORS, validation, 에러 shape, `/api` prefix)
+- [ ] 4. Auth (이메일/소셜 3종, refresh rotation, Redis 잠금, Turnstile)
+- [ ] 5. AI 파이프라인 (spec 포팅 → 순수 로직 → I/O 단계)
+- [ ] 6. 도메인 모듈 (plan, category, notification, workspace, payment)
+- [ ] 7. ApiBudget (헤더, 429, fail-open)
+- [ ] 8. 계약 테스트 (NestJS vs Spring 응답 diff)
+- [ ] 9. 배포 파이프라인 (Dockerfile, CI/CD, 스모크 테스트 재작성)
+- [ ] 10. test 서버 배포·검증 (메모리, 콜드 스타트 실측)
+- [ ] 11. prod 교체 (이전 이미지 태그 보존으로 롤백 수단 확보)
+- [ ] 12. 정리 (`backend/` 제거, README 전면 교체, AGENTS.md 갱신)
+
+### 이식 후 별도 PR로 수정할 결함
+
+1. `/api/payment/webhook` 서명 검증 없음 (`TOSS_WEBHOOK_SECRET` 미사용)
+2. ApiBudget의 userId가 항상 `anonymous`
+3. refresh token bcrypt 전수 비교 O(n)
+4. Redis `KEYS alias:*` 사용
+5. ApiBudget/TTL 캐시가 인스턴스 로컬 메모리 상태
+6. `REFRESH_TOKEN_EXPIRES_DAYS` 미사용 (30일 하드코딩)
+
+### 주의할 위험
+
+- 현재 Node 컨테이너는 힙 128MB 기준이라 JVM 전환 시 EC2 사양/비용 영향이 있습니다. test 서버에서 실측 후 결정합니다.
+- compose와 nginx 설정은 저장소 밖(서버)에 있어 배포 단계에서 서버 파일을 확인해야 합니다.
+- 한국어 정규식 파싱(`parse-input`, `extract-intent`)은 특수 케이스가 많아 골든 테스트 보강이 필요합니다.
+
 ## 기술 스택
 
 | 영역 | 기술 |
