@@ -14,6 +14,8 @@ public interface ApiUsageRepository extends JpaRepository<ApiUsage, String> {
 
     long countByUserIdAndEndpointAndTimestampGreaterThanEqual(String userId, String endpoint, Instant since);
 
+    long countByIpAddressAndEndpointAndTimestampGreaterThanEqual(String ipAddress, String endpoint, Instant since);
+
     long countByEndpoint(String endpoint);
 
     long countByUserIdAndEndpoint(String userId, String endpoint);

@@ -41,8 +41,9 @@ class ApiBudgetServiceTest {
     }
 
     @Test
-    void 익명_첫_요청은_DB_전체_카운트로_캐시를_시딩하고_resetTime은_다음_자정() {
-        when(repo.countByEndpointAndTimestampGreaterThanEqual("daily-limit", START_OF_DAY)).thenReturn(2L);
+    void 익명_첫_요청은_IP별_DB_카운트로_캐시를_시딩하고_resetTime은_다음_자정() {
+        when(repo.countByIpAddressAndEndpointAndTimestampGreaterThanEqual("1.1.1.1", "daily-limit", START_OF_DAY))
+                .thenReturn(2L);
 
         DailyLimitCheck check = service.checkDailyLimit("anonymous", "1.1.1.1");
 
@@ -51,6 +52,7 @@ class ApiBudgetServiceTest {
         assertThat(check.limit()).isEqualTo(3);
         assertThat(check.resetTime()).isEqualTo(Instant.parse("2026-04-17T00:00:00Z"));
         verify(repo, never()).countByUserOrIp(anyString(), anyString(), anyString(), any());
+        verify(repo, never()).countByEndpointAndTimestampGreaterThanEqual(anyString(), any());
     }
 
     @Test
@@ -63,7 +65,7 @@ class ApiBudgetServiceTest {
 
         assertThat(check.allowed()).isFalse();
         assertThat(check.used()).isEqualTo(3);
-        verify(repo, never()).countByEndpointAndTimestampGreaterThanEqual(anyString(), any());
+        verify(repo, never()).countByIpAddressAndEndpointAndTimestampGreaterThanEqual(anyString(), anyString(), any());
     }
 
     @Test
@@ -78,7 +80,7 @@ class ApiBudgetServiceTest {
 
     @Test
     void DB_오류는_fail_open() {
-        when(repo.countByEndpointAndTimestampGreaterThanEqual(anyString(), any()))
+        when(repo.countByIpAddressAndEndpointAndTimestampGreaterThanEqual(anyString(), anyString(), any()))
                 .thenThrow(new DataAccessResourceFailureException("down"));
 
         DailyLimitCheck check = service.checkDailyLimit("anonymous", "1.1.1.1");
@@ -156,7 +158,7 @@ class ApiBudgetServiceTest {
 
         service.resetDailyCache();
 
-        when(repo.countByEndpointAndTimestampGreaterThanEqual(anyString(), any())).thenReturn(0L);
+        when(repo.countByIpAddressAndEndpointAndTimestampGreaterThanEqual(anyString(), anyString(), any())).thenReturn(0L);
         assertThat(service.checkDailyLimit("anonymous", "1.1.1.1").used()).isZero();
         assertThat(service.checkMonthlyBudget().used()).isEqualTo(0.5);
     }

@@ -120,8 +120,10 @@ class BillingPersistenceIT {
         usage.saveAndFlush(old);
         jdbc.update("UPDATE \"ApiUsage\" SET \"timestamp\" = now() - interval '4 months' WHERE \"ipAddress\" = '7.7.7.7'");
 
-        // anonymous seed = global daily count (KNOWN-DEFECT parity): 1.1.1.1 has no rows of its own but sees both
-        assertThat(budget.checkDailyLimit("anonymous", "1.1.1.1").used()).isEqualTo(2);
+        // anonymous seed = that IP's own daily count (Prisma drops `{ userId: undefined }` from the OR, verified by
+        // contract-diff against NestJS): 1.1.1.1 has no rows of its own, 8.8.8.8 has one.
+        assertThat(budget.checkDailyLimit("anonymous", "1.1.1.1").used()).isZero();
+        assertThat(budget.checkDailyLimit("anonymous", "8.8.8.8").used()).isEqualTo(1);
         assertThat(usage.countByUserOrIp("anonymous", "8.8.8.8", "daily-limit", Instant.now().minus(1, ChronoUnit.DAYS)))
                 .isEqualTo(2);
 

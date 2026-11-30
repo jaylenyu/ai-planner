@@ -92,9 +92,11 @@ public class ApiBudgetService implements ApiBudgetStatusProvider {
             Instant startOfDay = startOfDay();
             long count;
             if (ANONYMOUS.equals(userId)) {
-                // KNOWN-DEFECT: Prisma's `OR: [{ userId: undefined }, { ipAddress }]` degrades to an empty filter
-                // for anonymous callers, so the DB seed is the global daily count, not the caller's own.
-                count = usageRepository.countByEndpointAndTimestampGreaterThanEqual(DAILY_LIMIT_ENDPOINT, startOfDay);
+                // Prisma drops `{ userId: undefined }` from `OR: [{ userId }, { ipAddress }]`, leaving only the
+                // ipAddress branch (verified against the NestJS build by backend-spring/contract-diff): an anonymous
+                // caller is counted by IP alone, not against the global total.
+                count = usageRepository.countByIpAddressAndEndpointAndTimestampGreaterThanEqual(
+                        ipAddress, DAILY_LIMIT_ENDPOINT, startOfDay);
             } else {
                 count = usageRepository.countByUserOrIp(userId, ipAddress, DAILY_LIMIT_ENDPOINT, startOfDay);
             }
