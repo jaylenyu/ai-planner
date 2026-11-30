@@ -1,0 +1,4 @@
+[final-320] limit=320m cpus=2 image=aip-spring:measure opts=-XX:SharedArchiveFile=/app/app.jsa -XX:+UnlockDiagnosticVMOptions -XX:ArchiveRelocationMode=0  -XX:+UseSerialGC -XX:MaxRAMPercentage=45 -Xms32m -Xmn24m -Xss512k  -XX:MaxMetaspaceSize=64m -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=32m -XX:TieredStopAtLevel=1  -XX:+ExitOnOutOfMemoryError extra=
+startup_s=2.71
+2026-11-30T03:42:59.667Z  INFO 1 --- [ai-planner] [           main] us.dateplanner.AiPlannerApplication      : Started AiPlannerApplication in 2.501 seconds (process running for 2.635)
+running OOMKilled=false exit=0 restarts=0

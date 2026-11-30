@@ -1,0 +1,1 @@
+{"profile": "heavy", "concurrency": 6, "seconds": 60.2, "requests": 4522, "rps": 75.2, "errors_5xx_or_conn": 0, "codes": {"200": 4522}, "p50_ms": 25, "p95_ms": 274, "p99_ms": 328, "MB_received": 3957.1, "max_response_KB": 3052}

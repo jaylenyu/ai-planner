@@ -1,0 +1,1 @@
+{"profile": "admin", "concurrency": 5, "seconds": 20.0, "requests": 24047, "rps": 1202.2, "errors_5xx_or_conn": 0, "codes": {"200": 24047}, "p50_ms": 3, "p95_ms": 10, "p99_ms": 17, "MB_received": 37.6, "max_response_KB": 8}

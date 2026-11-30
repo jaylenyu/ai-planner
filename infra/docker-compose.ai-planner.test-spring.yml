@@ -1,0 +1,46 @@
+# Spring 백엔드 test 서버 교체용 compose (backend 서비스만).
+# 서버 /srv/apps/ai-planner-test/compose.spring.yml 로 복사되어 deploy-spring.yml 워크플로만 사용한다.
+# 기존 NestJS compose(docker-compose.ai-planner.test.yml -> compose.yml)는 건드리지 않는다.
+# 같은 container_name 을 쓰므로 NestJS test 백엔드와 동시에 떠 있을 수 없다(nginx 는 ai-planner-backend-test:4000 으로 프록시).
+# 한도/헬스체크 근거: backend-spring/MEMORY.md
+services:
+  backend:
+    image: ${SPRING_BACKEND_IMAGE:?SPRING_BACKEND_IMAGE must be set (e.g. ghcr.io/<owner>/ai-planner-backend:spring-<sha>)}
+    container_name: ai-planner-backend-test
+    restart: unless-stopped
+    mem_limit: 320m
+    mem_reservation: 256m
+    cpus: "2.0"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    env_file: /srv/apps/ai-planner-test/.env
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      GOOGLE_APPLICATION_CREDENTIALS: /app/secrets/ga4-sa.json
+      # JAVA_OPTS 는 이미지 기본값(backend-spring/Dockerfile)을 사용한다.
+      # 덮어쓰려면 아래 주석을 해제하고 값을 통째로 지정한다.
+      # JAVA_OPTS: "-XX:+UseSerialGC -XX:MaxRAMPercentage=45 ..."
+    volumes:
+      - /srv/apps/ai-planner-test/secrets/ga4-sa.json:/app/secrets/ga4-sa.json:ro
+    ports:
+      - "4100:4000"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    networks:
+      - app-net
+      - proxy-net
+
+networks:
+  app-net:
+    name: ai-planner_app-net
+    external: true
+  proxy-net:
+    external: true
