@@ -1,0 +1,1 @@
+{"profile": "normal", "concurrency": 50, "seconds": 60.3, "requests": 25412, "rps": 421.3, "errors_5xx_or_conn": 0, "codes": {"200": 22865, "400": 1957, "201": 590}, "p50_ms": 98, "p95_ms": 284, "p99_ms": 716, "MB_received": 46.6, "max_response_KB": 10}

@@ -1,0 +1,2 @@
+org.springframework.boot.env.EnvironmentPostProcessor=us.dateplanner.config.DatabaseUrlEnvironmentPostProcessor,\
+  us.dateplanner.config.BlankRedisHostEnvironmentPostProcessor

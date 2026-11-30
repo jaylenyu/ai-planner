@@ -1,0 +1,271 @@
+name: Deploy Spring Backend (test, manual only)
+
+# workflow_dispatch 전용. push/PR/workflow_run 등 자동 트리거를 추가하지 말 것.
+# test 서버만 지원한다(prod 선택 시 첫 스텝에서 실패). 절차/롤백/충돌 주의는 backend-spring/DEPLOY.md 참고.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '배포 대상 (test 만 허용, prod 는 즉시 실패)'
+        type: choice
+        options: [test, prod]
+        default: test
+      deploy:
+        description: 'true면 이미지 빌드 후 test 서버에 실제 배포 (false면 이미지 빌드/푸시까지만)'
+        type: boolean
+        default: false
+      rollback:
+        description: 'true면 빌드/배포 없이 Spring 컨테이너를 내리고 NestJS test 로 복귀만 수행'
+        type: boolean
+        default: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/ai-planner-backend
+  # NestJS 이미지(:latest/:canary/:<sha>)를 덮어쓰지 않도록 Spring은 별도 태그 접두사를 쓴다
+  TAG: spring-${{ github.sha }}
+  # 미확인: test DB 를 가진 postgres 컨테이너명(스모크에서만 사용). DEPLOY.md 참고
+  POSTGRES_CONTAINER: ai-planner-postgres
+
+concurrency:
+  group: deploy-spring-test
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Push Spring Image
+    runs-on: ubuntu-latest
+    if: ${{ !inputs.rollback }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Guard target (test only)
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.target }}" != "test" ]; then
+            echo "::error::target=${{ inputs.target }} is not supported. deploy-spring.yml only supports target=test."
+            exit 1
+          fi
+          echo "target=test OK"
+
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Spring image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: backend-spring/Dockerfile
+          push: true
+          tags: ${{ env.IMAGE_BACKEND }}:${{ env.TAG }}
+          cache-from: type=gha,scope=backend-spring
+          cache-to: type=gha,scope=backend-spring,mode=max
+
+  deploy:
+    name: Deploy Spring to EC2 test
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: ${{ inputs.deploy && !inputs.rollback }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Guard target (test only)
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.target }}" != "test" ]; then
+            echo "::error::target=${{ inputs.target }} is not supported. deploy-spring.yml only supports target=test."
+            exit 1
+          fi
+          echo "target=test OK"
+
+      - uses: actions/checkout@v4
+
+      - name: Upload Spring compose to server (compose.yml 은 건드리지 않음)
+        id: upload
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          source: infra/docker-compose.ai-planner.test-spring.yml
+          target: /srv/apps/ai-planner-test/
+          strip_components: 1
+          overwrite: true
+
+      - name: Upload smoke script
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          source: .github/scripts/smoke-plan-generate.sh
+          target: /tmp/
+          strip_components: 2
+          overwrite: true
+
+      - name: Switch test backend NestJS to Spring
+        uses: appleboy/ssh-action@v1
+        env:
+          SPRING_IMAGE: ${{ env.IMAGE_BACKEND }}:${{ env.TAG }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 300s
+          command_timeout: 8m
+          envs: SPRING_IMAGE,GHCR_USER,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            cd /srv/apps/ai-planner-test
+
+            echo "[deploy] == 현재 상태 기록 =="
+            docker ps
+            free -m
+            docker stats --no-stream
+
+            echo "[deploy] == compose.spring.yml 배치 =="
+            mv -f docker-compose.ai-planner.test-spring.yml compose.spring.yml
+
+            echo "[deploy] == 이미지 pull (이전 이미지 prune 안 함, dangling 만 정리) =="
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker pull "$SPRING_IMAGE"
+            docker image prune -f >/dev/null 2>&1 || true
+
+            echo "[deploy] == NestJS test 백엔드 정지 (없거나 이미 멈춰도 계속) =="
+            docker stop ai-planner-backend-test || echo "[deploy] stop skipped (container missing or already stopped)"
+
+            echo "[deploy] == Spring 기동: $SPRING_IMAGE =="
+            SPRING_BACKEND_IMAGE="$SPRING_IMAGE" docker compose -f compose.spring.yml --env-file .env up -d --no-build backend
+
+            echo "[deploy] == healthy 대기 (3초 x 60회 = 최대 180초) =="
+            COUNT=0
+            until [ "$(docker inspect --format='{{.State.Health.Status}}' ai-planner-backend-test 2>/dev/null || true)" = "healthy" ]; do
+              COUNT=$((COUNT + 1))
+              if [ "$COUNT" -ge 60 ]; then
+                echo "[deploy] FAIL: Spring backend did not become healthy"
+                docker logs --tail 80 ai-planner-backend-test || true
+                exit 1
+              fi
+              if [ "$(docker inspect --format='{{.State.Status}}' ai-planner-backend-test 2>/dev/null || true)" = "exited" ]; then
+                echo "[deploy] FAIL: Spring container exited"
+                docker logs --tail 80 ai-planner-backend-test || true
+                exit 1
+              fi
+              echo "[deploy] Waiting for Spring backend... ($COUNT/60)"
+              sleep 3
+            done
+            echo "[deploy] Spring backend healthy"
+
+      - name: Smoke test (test, SMOKE_STRICT=0)
+        uses: appleboy/ssh-action@v1
+        env:
+          POSTGRES_CONTAINER: ${{ env.POSTGRES_CONTAINER }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 180s
+          command_timeout: 4m
+          envs: POSTGRES_CONTAINER
+          script: |
+            set -euo pipefail
+            echo "[smoke] running smoke test against ai-planner-backend-test"
+            SMOKE_STRICT=0 bash /tmp/smoke-plan-generate.sh ai-planner-backend-test "$POSTGRES_CONTAINER"
+            rm -f /tmp/smoke-plan-generate.sh
+
+      - name: Record resource usage
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          script: |
+            set -euo pipefail
+            echo "[done] == Spring 배포 후 리소스 =="
+            docker stats --no-stream
+            free -m
+
+      - name: Auto rollback to NestJS test
+        if: ${{ failure() && steps.upload.conclusion == 'success' }}
+        uses: appleboy/ssh-action@v1
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 240s
+          command_timeout: 6m
+          envs: GHCR_USER,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            cd /srv/apps/ai-planner-test
+            echo "[rollback] == 배포 실패: Spring 로그 =="
+            docker logs --tail 80 ai-planner-backend-test || true
+            echo "[rollback] == Spring 컨테이너 제거 후 NestJS test 복귀 =="
+            docker rm -f ai-planner-backend-test || true
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker compose -f compose.yml --env-file .env up -d backend
+            docker ps
+            echo "[rollback] NestJS test restored. 워크플로는 실패로 처리됩니다."
+
+  rollback:
+    name: Manual rollback to NestJS test
+    runs-on: ubuntu-latest
+    if: ${{ inputs.rollback }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Guard target (test only)
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.target }}" != "test" ]; then
+            echo "::error::target=${{ inputs.target }} is not supported. deploy-spring.yml only supports target=test."
+            exit 1
+          fi
+          echo "target=test OK"
+
+      - name: Remove Spring and restore NestJS test
+        uses: appleboy/ssh-action@v1
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 240s
+          command_timeout: 6m
+          envs: GHCR_USER,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            cd /srv/apps/ai-planner-test
+            echo "[rollback] before:"; docker ps
+            docker rm -f ai-planner-backend-test || true
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker compose -f compose.yml --env-file .env up -d backend
+            echo "[rollback] after:"; docker ps
+            echo "[rollback] NestJS test restored"
