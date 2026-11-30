@@ -1,21 +1,30 @@
-name: Deploy Spring Backend (test, manual only)
+name: Deploy Spring Backend (manual only)
 
 # workflow_dispatch 전용. push/PR/workflow_run 등 자동 트리거를 추가하지 말 것.
-# test 서버만 지원한다(prod 선택 시 첫 스텝에서 실패). 절차/롤백/충돌 주의는 backend-spring/DEPLOY.md 참고.
+# target=test: test 서버 교체. target=prod: prod 수동 전환(NestJS -> Spring). prod 는 confirm=CUTOVER-PROD 필요.
+# 절차/롤백/충돌 주의는 backend-spring/DEPLOY.md 참고.
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: '배포 대상 (test 만 허용, prod 는 즉시 실패)'
+        description: '배포 대상 (test | prod). prod 의 deploy/rollback 은 confirm=CUTOVER-PROD 필요'
         type: choice
         options: [test, prod]
         default: test
       deploy:
-        description: 'true면 이미지 빌드 후 test 서버에 실제 배포 (false면 이미지 빌드/푸시까지만)'
+        description: 'true면 이미지 빌드 후 대상 서버에 실제 배포 (false면 이미지 빌드/푸시까지만)'
         type: boolean
         default: false
       rollback:
-        description: 'true면 빌드/배포 없이 Spring 컨테이너를 내리고 NestJS test 로 복귀만 수행'
+        description: 'true면 빌드/배포 없이 Spring 컨테이너를 내리고 NestJS 로 복귀만 수행'
+        type: boolean
+        default: false
+      confirm:
+        description: 'target=prod 이고 deploy 또는 rollback 이 true 일 때 정확히 CUTOVER-PROD 입력'
+        type: string
+        default: ''
+      allow_compose_drift:
+        description: 'prod: 서버 compose.yml 이 저장소 prod compose 와 달라도 계속 (기본 false = 실패)'
         type: boolean
         default: false
 
@@ -27,28 +36,43 @@ env:
   # 미확인: test DB 를 가진 postgres 컨테이너명(스모크에서만 사용). DEPLOY.md 참고
   POSTGRES_CONTAINER: ai-planner-postgres
 
+# test/prod 동시 실행 방지 (같은 서버/같은 네트워크/메모리 공유)
 concurrency:
-  group: deploy-spring-test
+  group: deploy-spring
   cancel-in-progress: false
 
 jobs:
+  guard:
+    name: Guard (target / confirm)
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Validate inputs
+        env:
+          TARGET: ${{ inputs.target }}
+          DEPLOY: ${{ inputs.deploy }}
+          ROLLBACK: ${{ inputs.rollback }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          echo "target=$TARGET deploy=$DEPLOY rollback=$ROLLBACK ref=${GITHUB_REF} sha=${GITHUB_SHA}"
+          if [ "$TARGET" = "prod" ] && { [ "$DEPLOY" = "true" ] || [ "$ROLLBACK" = "true" ]; }; then
+            if [ "$CONFIRM" != "CUTOVER-PROD" ]; then
+              echo "::error::target=prod 의 deploy/rollback 은 입력 confirm 이 정확히 CUTOVER-PROD 여야 합니다 (현재 입력이 일치하지 않음). 실행하지 않고 중단합니다."
+              exit 1
+            fi
+            echo "prod confirm OK"
+          fi
+
   build:
     name: Build & Push Spring Image
     runs-on: ubuntu-latest
+    needs: [guard]
     if: ${{ !inputs.rollback }}
     permissions:
       contents: read
       packages: write
     steps:
-      - name: Guard target (test only)
-        run: |
-          set -euo pipefail
-          if [ "${{ inputs.target }}" != "test" ]; then
-            echo "::error::target=${{ inputs.target }} is not supported. deploy-spring.yml only supports target=test."
-            exit 1
-          fi
-          echo "target=test OK"
-
       - uses: actions/checkout@v4
 
       - name: Log in to GHCR
@@ -74,21 +98,12 @@ jobs:
   deploy:
     name: Deploy Spring to EC2 test
     runs-on: ubuntu-latest
-    needs: [build]
-    if: ${{ inputs.deploy && !inputs.rollback }}
+    needs: [guard, build]
+    if: ${{ inputs.target == 'test' && inputs.deploy && !inputs.rollback }}
     permissions:
       contents: read
       packages: read
     steps:
-      - name: Guard target (test only)
-        run: |
-          set -euo pipefail
-          if [ "${{ inputs.target }}" != "test" ]; then
-            echo "::error::target=${{ inputs.target }} is not supported. deploy-spring.yml only supports target=test."
-            exit 1
-          fi
-          echo "target=test OK"
-
       - uses: actions/checkout@v4
 
       - name: Upload Spring compose to server (compose.yml 은 건드리지 않음)
@@ -233,20 +248,12 @@ jobs:
   rollback:
     name: Manual rollback to NestJS test
     runs-on: ubuntu-latest
-    if: ${{ inputs.rollback }}
+    needs: [guard]
+    if: ${{ inputs.target == 'test' && inputs.rollback }}
     permissions:
       contents: read
       packages: read
     steps:
-      - name: Guard target (test only)
-        run: |
-          set -euo pipefail
-          if [ "${{ inputs.target }}" != "test" ]; then
-            echo "::error::target=${{ inputs.target }} is not supported. deploy-spring.yml only supports target=test."
-            exit 1
-          fi
-          echo "target=test OK"
-
       - name: Remove Spring and restore NestJS test
         uses: appleboy/ssh-action@v1
         env:
@@ -269,3 +276,312 @@ jobs:
             docker compose -f compose.yml --env-file .env up -d backend
             echo "[rollback] after:"; docker ps
             echo "[rollback] NestJS test restored"
+
+  # ===================== prod (target=prod, confirm=CUTOVER-PROD) =====================
+  # 순서: prod-precheck-backup(a,b) -> prod-preserve-rollback(c) -> build(d, 위 공용 job) -> prod-deploy(d~i) / 실패 시 자동 롤백(h)
+  prod-precheck-backup:
+    name: Prod precheck and DB backup
+    runs-on: ubuntu-latest
+    needs: [guard]
+    if: ${{ inputs.target == 'prod' && inputs.deploy && !inputs.rollback }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Hash repository prod compose
+        id: hash
+        run: |
+          set -euo pipefail
+          sha=$(sha256sum infra/docker-compose.ai-planner.prod.yml | cut -d' ' -f1)
+          echo "repo prod compose sha256: $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Upload cutover script
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          source: .github/scripts/prod-cutover.sh
+          target: /tmp/
+          strip_components: 2
+          overwrite: true
+
+      - name: "[a] Precheck (read-only)"
+        uses: appleboy/ssh-action@v1
+        env:
+          REPO_COMPOSE_SHA256: ${{ steps.hash.outputs.sha }}
+          ALLOW_COMPOSE_DRIFT: ${{ inputs.allow_compose_drift }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 3m
+          envs: REPO_COMPOSE_SHA256,ALLOW_COMPOSE_DRIFT
+          script: |
+            set -euo pipefail
+            export REPO_COMPOSE_SHA256 ALLOW_COMPOSE_DRIFT
+            bash /tmp/prod-cutover.sh precheck
+
+      - name: "[b] DB backup (pg_dump aiplanner)"
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 8m
+          script: |
+            set -euo pipefail
+            bash /tmp/prod-cutover.sh backup
+
+  prod-preserve-rollback:
+    name: Preserve NestJS rollback image (GHCR)
+    runs-on: ubuntu-latest
+    needs: [guard, prod-precheck-backup]
+    if: ${{ inputs.target == 'prod' && inputs.deploy && !inputs.rollback }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: "[c] Tag :latest as :nestjs-rollback (only if absent)"
+        run: |
+          set -euo pipefail
+          LATEST="${IMAGE_BACKEND}:latest"
+          ROLLBACK="${IMAGE_BACKEND}:nestjs-rollback"
+
+          latest_digest=$(docker buildx imagetools inspect "$LATEST" --format '{{json .Manifest}}' | jq -r '.digest')
+          case "$latest_digest" in sha256:*) ;; *) echo "::error::cannot read digest of $LATEST"; exit 1 ;; esac
+          echo "[c] $LATEST digest = $latest_digest"
+
+          # 이미 있으면 덮어쓰지 않는다 (전환 후 :latest 가 Spring 이 될 수 있음)
+          if existing=$(docker buildx imagetools inspect "$ROLLBACK" --format '{{json .Manifest}}' 2>&1); then
+            echo "[c] $ROLLBACK already exists (digest $(echo "$existing" | jq -r '.digest')) - skip"
+            exit 0
+          fi
+          case "$existing" in
+            *"not found"* | *"NOT_FOUND"* | *"MANIFEST_UNKNOWN"* | *"NAME_UNKNOWN"*) echo "[c] $ROLLBACK does not exist yet" ;;
+            *) echo "::error::cannot determine whether $ROLLBACK exists: $existing"; exit 1 ;;
+          esac
+
+          # :latest 가 NestJS 인지 확인 (Spring 이미지는 ENV JAVA_OPTS 를 가진다)
+          config=$(docker buildx imagetools inspect "$LATEST" --format '{{json .Image}}')
+          if ! echo "$config" | grep -q '"Env"'; then
+            echo "::error::cannot read image config of $LATEST (no Env)"; exit 1
+          fi
+          if echo "$config" | grep -q 'JAVA_OPTS='; then
+            echo "::error::$LATEST looks like the Spring image; refusing to tag it as nestjs-rollback"; exit 1
+          fi
+
+          docker buildx imagetools create -t "$ROLLBACK" "$LATEST"
+          created=$(docker buildx imagetools inspect "$ROLLBACK" --format '{{json .Manifest}}' | jq -r '.digest')
+          echo "[c] created $ROLLBACK digest = $created"
+          if [ "$created" != "$latest_digest" ]; then
+            echo "::error::digest mismatch after retag"; exit 1
+          fi
+
+  prod-deploy:
+    name: Deploy Spring to EC2 prod
+    runs-on: ubuntu-latest
+    needs: [guard, build, prod-preserve-rollback]
+    if: ${{ inputs.target == 'prod' && inputs.deploy && !inputs.rollback }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload Spring prod compose (compose.yml 은 건드리지 않음)
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          source: infra/docker-compose.ai-planner.prod-spring.yml
+          target: /srv/apps/ai-planner/
+          strip_components: 1
+          overwrite: true
+
+      - name: Upload cutover and smoke scripts
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          source: .github/scripts/prod-cutover.sh,.github/scripts/smoke-plan-generate.sh
+          target: /tmp/
+          strip_components: 2
+          overwrite: true
+
+      - name: "[d] Pre-pull Spring image"
+        uses: appleboy/ssh-action@v1
+        env:
+          SPRING_IMAGE: ${{ env.IMAGE_BACKEND }}:${{ env.TAG }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 8m
+          envs: SPRING_IMAGE,GHCR_USER,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            export SPRING_IMAGE GHCR_USER GHCR_TOKEN
+            bash /tmp/prod-cutover.sh pull
+
+      - name: "[e] Free memory (stop test containers)"
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 3m
+          script: |
+            set -euo pipefail
+            bash /tmp/prod-cutover.sh free-memory
+
+      - name: "[f] Replace NestJS with Spring"
+        id: replace
+        uses: appleboy/ssh-action@v1
+        env:
+          SPRING_IMAGE: ${{ env.IMAGE_BACKEND }}:${{ env.TAG }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 8m
+          envs: SPRING_IMAGE
+          script: |
+            set -euo pipefail
+            export SPRING_IMAGE
+            bash /tmp/prod-cutover.sh replace
+
+      - name: "[g] Readonly smoke (server)"
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 4m
+          script: |
+            set -euo pipefail
+            bash /tmp/prod-cutover.sh smoke
+
+      - name: "[g] Public URL check"
+        id: verified
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 10); do
+            body=$(curl -sS --max-time 15 https://date-planner.us/api/version || true)
+            case "$body" in
+              *java*) echo "[g] PASS public /api/version: $body"; exit 0 ;;
+            esac
+            echo "[g] public /api/version not ready ($i/10): $body"
+            sleep 5
+          done
+          echo "::error::https://date-planner.us/api/version did not report java"
+          exit 1
+
+      - name: "[i] Record resources and observation commands"
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 3m
+          script: |
+            set -euo pipefail
+            bash /tmp/prod-cutover.sh record
+            rm -f /tmp/smoke-plan-generate.sh
+
+      - name: "[h] Auto rollback to NestJS prod"
+        if: ${{ (failure() || cancelled()) && steps.replace.conclusion != 'skipped' && steps.verified.conclusion != 'success' }}
+        uses: appleboy/ssh-action@v1
+        env:
+          IMAGE_REPO: ${{ env.IMAGE_BACKEND }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 8m
+          envs: IMAGE_REPO,GHCR_USER,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            export IMAGE_REPO GHCR_USER GHCR_TOKEN
+            echo "[h] 배포 실패: NestJS 로 자동 롤백합니다. 워크플로는 실패로 처리됩니다."
+            bash /tmp/prod-cutover.sh rollback
+
+  prod-rollback:
+    name: Manual rollback to NestJS prod
+    runs-on: ubuntu-latest
+    needs: [guard]
+    if: ${{ inputs.target == 'prod' && inputs.rollback }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload cutover script
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          source: .github/scripts/prod-cutover.sh
+          target: /tmp/
+          strip_components: 2
+          overwrite: true
+
+      - name: "[h] Remove Spring and restore NestJS prod"
+        uses: appleboy/ssh-action@v1
+        env:
+          IMAGE_REPO: ${{ env.IMAGE_BACKEND }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 8m
+          envs: IMAGE_REPO,GHCR_USER,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            export IMAGE_REPO GHCR_USER GHCR_TOKEN
+            bash /tmp/prod-cutover.sh rollback
