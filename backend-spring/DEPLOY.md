@@ -1,5 +1,14 @@
 # backend-spring 배포 / 롤백 메모
 
+## 0. 현재 운영 상태
+
+- prod 백엔드는 2026-11-30 부터 Spring(Java 21)으로 운영 중이다.
+- 배포는 `.github/workflows/deploy-spring.yml` 이다(수동 전용, `target=test|prod`). prod 의 `deploy=true` 또는 `rollback=true` 는 `confirm` 입력이 필요하다(7.2절).
+- 롤백: `target=prod, rollback=true` (7.5절). 롤백에 쓰는 이전 이미지는 GHCR `ai-planner-backend:nestjs-rollback` 으로 보존돼 있다.
+- test 스택은 서버 메모리 때문에 평소 정지해 둔다. test 가 필요할 때만 `target=test` 로 올린다.
+- **운영 주의 (이전 구현이 저장소에 남아 있는 동안):** `main` 에 `backend/**`(이전 구현) 또는 `frontend/**` 변경이 병합되면 옛 `deploy.yml` 이 자동 실행된다. 이전 구현이 남아 있는 동안 `backend/` 변경을 `main` 에 올리면 prod 백엔드가 덮어써질 수 있으므로 올리지 않는다(정리 PR 병합 전까지).
+- 아래 2~7절은 test 검증과 prod 교체 시점에 작성한 계획/절차 기록이며, 7절의 워크플로 입력과 롤백 절차는 현재도 그대로 쓴다.
+
 이 문서는 저장소에 있는 파일(Dockerfile, 워크플로, `infra/*.yml`)만 근거로 작성했다.
 서버(`/srv/apps/ai-planner/compose.yml`, nginx, `.env`)는 저장소에 없으므로 추정하지 않고 "서버 확인 필요"로 표시한다.
 
