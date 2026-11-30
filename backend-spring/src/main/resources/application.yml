@@ -57,6 +57,15 @@ spring:
       mail.smtp.timeout: 10000
       mail.smtp.writetimeout: 10000
 
+# Sentry Java SDK (sentry-spring-boot-starter-jakarta). Empty SENTRY_DSN disables it.
+# Nest used NODE_ENV as the environment (SENTRY_ENVIRONMENT is new here and wins when set).
+sentry:
+  dsn: ${SENTRY_DSN:}
+  environment: ${SENTRY_ENVIRONMENT:${NODE_ENV:development}}
+  ignored-errors:
+    - "(?s).*ChunkLoadError.*"
+    - "(?s).*ResizeObserver.*"
+
 app:
   url: ${APP_URL:http://localhost:3000}
   frontend-url: ${FRONTEND_URL:http://localhost:3000}
