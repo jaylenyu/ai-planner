@@ -24,14 +24,14 @@ docker build -f backend-spring/Dockerfile -t ai-planner-backend-spring .
 
 - 마이그레이션은 앱 기동 시 Flyway가 수행한다(`prisma migrate deploy` 없음).
 - TODO: `regions.json`은 현재 `backend/src/shared/region/regions.json`을 이미지 빌드 시 클래스패스 리소스로 복사한다. `backend-spring`이 파일을 자체 보관하게 되면 Dockerfile의 해당 COPY와 `Dockerfile.dockerignore`의 `backend/*` 예외를 제거한다. 클래스패스로 읽으므로 기존처럼 서버에서 `regions.json`을 볼륨 마운트할 필요가 없다.
-- JVM 옵션 기본값: `-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k -XX:+ExitOnOutOfMemoryError`. 컨테이너 환경변수 `JAVA_OPTS`로 통째로 덮어쓴다.
-- HEALTHCHECK는 interval 10s / timeout 3s / retries 3으로 기존과 같고, JVM 기동 시간을 감안해 `start-period`만 5s → 40s로 늘렸다.
+- JVM 옵션 기본값(AppCDS, SerialGC, `MaxRAMPercentage=45`, 코드캐시/메타스페이스 상한 등)은 Dockerfile 의 `JAVA_OPTS` 와 `backend-spring/MEMORY.md` 참고. 권고 compose: `mem_limit: 320m`, `mem_reservation: 256m`, healthcheck `start_period: 30s`. 컨테이너 환경변수 `JAVA_OPTS`로 통째로 덮어쓴다.
+- HEALTHCHECK는 interval 10s / timeout 3s / retries 3으로 기존과 같고, JVM 기동 시간을 감안해 `start-period`만 5s → 30s로 늘렸다.
 
 ## 2. 현재 배포 방식과 Spring 전환 시 충돌 지점 (저장소 근거)
 
 `infra/docker-compose.ai-planner.{prod,test}.yml`, `deploy.yml`, `deploy-test.yml` 기준:
 
-1. **메모리**: backend `mem_limit: 128m`(prod) / `150m`(test). JVM은 불가능하므로 상향 필요. 컨테이너 한도 대비 `MaxRAMPercentage=70` 이 적용된다. (EC2 사양과 postgres 160m, frontend 등과의 합계는 서버 확인 필요)
+1. **메모리**: backend `mem_limit: 128m`(prod) / `150m`(test). JVM은 불가능하므로 상향 필요(실측 근거 320m 권고, 256m 은 OOMKilled: `MEMORY.md`). 힙은 한도의 45%. (EC2 사양과 postgres 160m, frontend 등과의 합계는 서버 확인 필요)
 2. **command**: compose가 `prisma migrate deploy && node dist/src/main.js`를 `command`로 강제한다. Spring 이미지에서는 제거해야 한다(ENTRYPOINT 사용).
 3. **환경변수**: compose가 `NODE_ENV`, `NODE_OPTIONS`, `GOOGLE_APPLICATION_CREDENTIALS`를 주입한다. Spring이 무시하므로 무해하지만 `JAVA_OPTS`/DB 접속 변수(`DATABASE_URL` 형식이 JDBC로 변환되는지)를 확인해야 한다.
 4. **볼륨**: `regions.json`(prod `./regions.json`, test `/home/ec2-user/infra/regions.json`)을 `/app/dist/src/shared/region/regions.json`에 마운트한다. Spring은 이 경로를 쓰지 않으므로 마운트 제거. GA4 서비스 계정 마운트(`/app/secrets/ga4-sa.json`)는 Spring이 GA4를 쓸 때만 유지.
