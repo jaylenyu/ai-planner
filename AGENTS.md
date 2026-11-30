@@ -3,7 +3,7 @@
 ## Project Structure & Module Organization
 - `backend/`: Java 21 / Spring Boot 3 API (Gradle, base package `us.dateplanner`) with the AI pipeline (`ai/`), auth, admin, and services. Tests live under `backend/src/test/java/`. Configuration is `backend/src/main/resources/application.yml`; Flyway migrations sit in `backend/src/main/resources/db/migration/`.
 - `frontend/`: Next.js 16 App Router app. UI components are under `src/components/`, hooks in `src/hooks/`, and library helpers (API client, auth utilities, shared types) in `src/lib/`.
-- `.github/workflows/deploy.yml`: CI/CD flow building Docker images and redeploying to EC2. Infrastructure compose files live on the server under `~/infra/`.
+- `infra/`: Compose files, Nginx config and test-server setup. CI is `.github/workflows/ci.yml`; `main` pushes deploy via `deploy.yml`, `canary` pushes only build images (`canary.yml`), and test is deployed manually (`deploy-test.yml`); manual prod rollback is `rollback-prod.yml` (see `backend/DEPLOY.md`). Server-side `.env` and compose files live outside the repo on the EC2 host.
 
 ## Build, Test, and Development Commands
 - Backend dev server: `cd backend && ./gradlew bootRun` (port 4000; needs `DATABASE_URL` and `JWT_SECRET` in the environment).

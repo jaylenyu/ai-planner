@@ -1,5 +1,13 @@
 # backend 배포 / 롤백 메모
 
+## 0. 현재 운영 상태
+
+- prod 백엔드는 2026-11-30 부터 Spring(Java 21)으로 운영 중이다. 이 저장소에는 Spring 구현(`backend/`)만 남아 있고 NestJS 구현은 제거됐다.
+- 현재 서버에 떠 있는 prod 컨테이너는 정리 PR 이전에 수동으로 올린 `ai-planner-backend:spring-<sha>` 이미지이고, 서버의 `compose.spring.yml`(백엔드 단독)로 관리돼 왔다. 이 구조로 전환한 뒤의 첫 배포 전에 2.1절 서버 준비가 필요하다.
+- 이후 배포는 `main` push 시 `deploy.yml` 이 자동 수행한다(2절). 롤백은 `rollback-prod.yml`(수동, 4.2절)이다.
+- 롤백에 쓰는 NestJS 이미지는 GHCR `ai-planner-backend:nestjs-rollback` 으로 보존돼 있다(4.3절). 삭제하지 않는다.
+- test 스택은 서버 메모리 때문에 평소 정지해 둔다. 필요할 때만 `deploy-test.yml` 로 올리고 확인 후 내린다(5절).
+
 저장소에 있는 파일(Dockerfile, 워크플로, `infra/*.yml`, `.github/scripts/*`)을 근거로 작성했다.
 서버(`/srv/apps/ai-planner/compose.yml`, nginx, `.env`)는 저장소에 없으므로 서버에서 직접 확인한 사실만 "확인됨"으로 적는다.
 
