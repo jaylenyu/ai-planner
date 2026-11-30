@@ -118,6 +118,7 @@ app:
     property-id: ${GA4_PROPERTY_ID:}
     client-email: ${GA4_CLIENT_EMAIL:}
     private-key: ${GA4_PRIVATE_KEY:}
+    credentials-file: ${GOOGLE_APPLICATION_CREDENTIALS:}
   sentry:
     dsn: ${SENTRY_DSN:}
     org: ${SENTRY_ORG:}

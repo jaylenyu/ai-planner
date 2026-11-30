@@ -19,6 +19,7 @@ repositories {
 
 val jjwtVersion = "0.12.6"
 val sentryVersion = "8.20.0"
+val awsSdkVersion = "2.59.11"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
@@ -36,6 +37,10 @@ dependencies {
     runtimeOnly("io.jsonwebtoken:jjwt-impl:$jjwtVersion")
     runtimeOnly("io.jsonwebtoken:jjwt-jackson:$jjwtVersion")
     runtimeOnly("org.postgresql:postgresql")
+
+    implementation("software.amazon.awssdk:cloudwatchlogs:$awsSdkVersion")
+    implementation("software.amazon.awssdk:costexplorer:$awsSdkVersion")
+    implementation("com.google.analytics:google-analytics-data:0.114.0")
 
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")

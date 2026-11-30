@@ -49,7 +49,7 @@ public record AppProperties(
     public record Aws(String region, String accessKeyId, String secretAccessKey,
                       String cloudwatchLogGroupBackend, String cloudwatchLogGroupFrontend) {}
 
-    public record Ga4(String propertyId, String clientEmail, String privateKey) {}
+    public record Ga4(String propertyId, String clientEmail, String privateKey, String credentialsFile) {}
 
     public record Sentry(String dsn, String org, String project, String authToken) {}
 }
