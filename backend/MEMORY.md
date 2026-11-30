@@ -1,4 +1,4 @@
-# backend-spring 메모리 실측과 튜닝 (t3.micro 공존용)
+# backend 메모리 실측과 튜닝 (t3.micro 공존용)
 
 재실행: `memtest/README.md`. 원본 수치: `memtest/results/` (`final-320/snaps.jsonl`, `boot.txt`, `stability.txt`).
 측정 환경: 로컬 Docker(aarch64), postgres 16 + Spring 이미지, `--memory=<한도> --memory-swap=<한도>`(스왑 없음), `--cpus=2`,
@@ -43,7 +43,7 @@ healthcheck:
 
 * **목표 280MB 판정**: docker stats/cgroup 기준 최대 271MB로 달성. 단 `VmRSS` 는 358MB 로 목표 초과. VmRSS 에는 AppCDS 아카이브(119MB, mmap 된 파일 페이지, 회수 가능)가
   포함된다. OOM 판단 기준은 cgroup(anon + 회수 불가 파일 페이지)이며 anon 최대 266MB. "RSS" 를 VmRSS 로 정의하면 280MB 이하는 달성 못 한다.
-* NestJS(128MB 한도에서 99MB) 대비 약 2.7배. JVM 고정 비용(힙 144 + 코드캐시/메타스페이스/스레드 약 50 + CDS 매핑)이라 더 줄이려면 힙(아래 표)밖에 없다.
+* JVM 고정 비용(힙 144 + 코드캐시/메타스페이스/스레드 약 50 + CDS 매핑)이라 더 줄이려면 힙(아래 표)밖에 없다.
 * regions.json(9.4MB, 2.1만 레코드) 보유 힙: 스트리밍 + 문자열 합치기로 통째 매핑 대비 약 절반(alias 16.5만 개 중 고유 약 2.1만). 동작 동일(`RegionServiceTest` + `RegionServiceLoadTest`).
 
 ## 한도별 안정성 (`memtest/results/stability.txt`, 최악 경로 반복: 일반 c=30 + 큰 응답 + 15MB list x2, cgroup 피크는 jcmd 미사용 값)
@@ -84,8 +84,7 @@ jlink(사용 모듈 목록 유지 비용 대비 CDS 로 이미 클래스 메타 
 
 ## 코드/설정 변경 (동작 불변)
 
-* `Dockerfile`: regions.json 을 `classpath:regions/regions.json`(RegionConfig 가 읽는 경로)로 복사하도록 수정(기존 `resources/regions.json` 은 로더와 경로 불일치),
-  풀어낸 JAR 레이아웃 + AppCDS 학습 단계, 위 JAVA_OPTS, `start-period=30s`.
+* `Dockerfile`: 풀어낸 JAR 레이아웃 + AppCDS 학습 단계, 위 JAVA_OPTS, `start-period=30s`. regions.json 은 `src/main/resources/regions/regions.json`(RegionConfig 가 `classpath:regions/regions.json` 으로 읽음).
 * `RegionService`: 스트리밍 파싱 + 문자열 합치기. `RegionServiceLoadTest` 3건 추가, 기존 RegionServiceTest 전부 통과.
 
 ## 알려진 한계

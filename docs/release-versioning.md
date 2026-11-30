@@ -3,7 +3,7 @@
 ## Branch Roles
 
 - `develop`: day-to-day working branch. Open PRs from here into `canary`.
-- `canary`: integration and staging branch, deployed to `test.date-planner.us`.
+- `canary`: integration and staging branch. Merges build `:canary` images; the test stack (`test.date-planner.us`) is deployed manually with `Deploy to Test (manual)` because the server cannot run it alongside production.
 - `main`: production release branch. Only tested changes from `canary` are promoted here.
 
 ## Delivery Flow
@@ -11,7 +11,7 @@
 1. Open PRs from `develop` against `canary`.
 2. `CI` validates backend/frontend changes on every PR.
 3. Merge validated PRs into `canary`.
-4. Deploy `canary` to the test environment.
+4. When needed, run `Deploy to Test (manual)` to deploy the `:canary` images to the test environment, then stop the test containers after verifying (production and the test stack do not fit in memory together).
 5. Promote `canary` to `main` with a PR when the test environment is stable.
 6. Merge into `main` to trigger `Deploy to Production`.
 7. Apply exactly one release label to the `canary -> main` PR:
@@ -49,7 +49,7 @@ Use SemVer tags in the form `vMAJOR.MINOR.PATCH`.
 
 ## Release Checklist
 
-1. Confirm `canary` test deployment is healthy.
+1. Confirm the manually deployed `canary` test stack is healthy (if the change needs test verification).
 2. Open `canary -> main` PR and wait for `Backend CI` and `Frontend CI`.
 3. Merge to `main`.
 4. Confirm production deployment is healthy.
