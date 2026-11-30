@@ -5,6 +5,7 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - 'backend-spring/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy.yml'
 
