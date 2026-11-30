@@ -202,6 +202,7 @@ public class PlanService {
     // ------------------------------------------------------------------- CRUD
 
     public List<PlanResponse.ListRow> list(String userId, String categoryId, String scope) {
+        if (categoryId != null && categoryId.isEmpty()) categoryId = null; // Nest: `categoryId ? {categoryId} : {}`
         List<Plan> found = "shared".equals(scope)
                 ? plans.listShared(userId, categoryId)
                 : "personal".equals(scope) ? plans.listPersonal(userId, categoryId) : plans.listAll(userId, categoryId);

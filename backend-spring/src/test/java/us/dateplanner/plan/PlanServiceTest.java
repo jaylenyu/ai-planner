@@ -139,6 +139,16 @@ class PlanServiceTest {
     }
 
     @Test
+    void list는_빈_categoryId를_필터없음으로_취급한다() {
+        // Nest: `categoryId ? { categoryId } : {}` — "?categoryId=" must not match plans with categoryId = ''.
+        when(plans.listAll("user-1", null)).thenReturn(List.of());
+
+        service.list("user-1", "", null);
+
+        verify(plans).listAll("user-1", null);
+    }
+
+    @Test
     void list는_scope에_따라_개인_공유_쿼리를_고른다() {
         service.list("user-1", null, "personal");
         service.list("user-1", null, "shared");
