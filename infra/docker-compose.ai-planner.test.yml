@@ -1,11 +1,14 @@
+# test 스택 compose. deploy-test.yml(수동 전용)만 서버 /srv/apps/ai-planner-test/compose.yml 로 배포한다.
+# 메모리: test Spring(약 260MB) + test 프론트(약 40MB)는 prod 와 동시에 상시 구동할 수 없다(t3.micro 916MB). backend/DEPLOY.md 참고.
 services:
   backend:
+    # Spring Boot 백엔드. 이미지는 canary.yml 이 빌드한다. 한도/JVM 옵션 근거: backend/MEMORY.md
     image: ghcr.io/jaylenyu/ai-planner-backend:canary
     container_name: ai-planner-backend-test
     restart: unless-stopped
-    mem_limit: 150m
-    mem_reservation: 100m
-    cpus: "0.5"
+    mem_limit: 320m
+    mem_reservation: 256m
+    cpus: "2.0"
     logging:
       driver: "json-file"
       options:
@@ -13,13 +16,12 @@ services:
         max-file: "3"
     env_file: /srv/apps/ai-planner-test/.env
     environment:
+      # PaymentService 가 NODE_ENV 를 읽는다 (prod 와 동일하게 유지).
       NODE_ENV: production
       PORT: "4000"
-      NODE_OPTIONS: --max-old-space-size=128
       GOOGLE_APPLICATION_CREDENTIALS: /app/secrets/ga4-sa.json
-    command: ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node dist/src/main.js"]
+      # JAVA_OPTS 는 이미지 기본값(backend/Dockerfile)을 사용한다.
     volumes:
-      - /home/ec2-user/infra/regions.json:/app/dist/src/shared/region/regions.json:ro
       - /srv/apps/ai-planner-test/secrets/ga4-sa.json:/app/secrets/ga4-sa.json:ro
     ports:
       - "4100:4000"

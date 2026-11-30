@@ -5,7 +5,6 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
-      - 'backend-spring/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy.yml'
 
@@ -43,43 +42,33 @@ jobs:
       - uses: actions/checkout@v4
         if: needs.changes.outputs.backend_changed == 'true'
 
-      - name: Setup Node.js
+      - name: Setup JDK 21
         if: needs.changes.outputs.backend_changed == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-java@v4
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: backend/package-lock.json
+          distribution: temurin
+          java-version: '21'
 
-      - name: Install dependencies
+      - name: Setup Gradle
+        if: needs.changes.outputs.backend_changed == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      # ubuntu-latest 에는 Docker 가 있어 Testcontainers(PostgreSQL)를 그대로 사용할 수 있다
+      - name: Gradle build (compile + test)
         if: needs.changes.outputs.backend_changed == 'true'
         working-directory: backend
-        run: npm ci
-
-      - name: Generate Prisma client
-        if: needs.changes.outputs.backend_changed == 'true'
-        working-directory: backend
-        run: npx prisma generate
+        run: ./gradlew build --no-daemon
 
       - name: Set up Docker Buildx
         if: needs.changes.outputs.backend_changed == 'true'
         uses: docker/setup-buildx-action@v3
 
-      - name: Typecheck
-        if: needs.changes.outputs.backend_changed == 'true'
-        working-directory: backend
-        run: npx tsc -p tsconfig.build.json --noEmit
-
-      - name: Lint
-        if: needs.changes.outputs.backend_changed == 'true'
-        working-directory: backend
-        run: npm run lint:check
-
       - name: Docker dry-run build
         if: needs.changes.outputs.backend_changed == 'true'
         uses: docker/build-push-action@v5
         with:
-          context: ./backend
+          context: .
+          file: backend/Dockerfile
           push: false
           cache-from: type=gha,scope=backend-ci
           cache-to: type=gha,scope=backend-ci,mode=max
