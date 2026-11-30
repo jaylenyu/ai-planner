@@ -10,9 +10,11 @@
 | `backend-spring/Dockerfile` | JDK21 빌드 → JRE21 alpine 런타임, non-root(uid 1001), 포트 4000, `HEALTHCHECK GET /health` |
 | `backend-spring/Dockerfile.dockerignore` | 루트 컨텍스트 빌드용 ignore (BuildKit) |
 | `.github/workflows/ci-spring.yml` | PR(`backend-spring/**`)에서 `./gradlew build` + Docker dry-run. job명 `Spring Build & Test`, `Spring Docker Build` |
-| `.github/workflows/deploy-spring.yml` | **workflow_dispatch 전용, test 서버만 지원.** 자동 트리거 없음. `deploy=false`(기본)면 이미지 push까지만. 자세한 절차는 5절 |
+| `.github/workflows/deploy-spring.yml` | **workflow_dispatch 전용.** `target=test`(5절)와 `target=prod`(7절, `confirm=CUTOVER-PROD` 필요) 지원. 자동 트리거 없음. `deploy=false`(기본)면 이미지 push까지만 |
 | `infra/docker-compose.ai-planner.test-spring.yml` | test 서버용 Spring compose(backend 하나). 서버에 `compose.spring.yml` 로 복사됨 |
-| `.github/scripts/smoke-plan-generate.sh` | JVM 컨테이너용 스모크(psql + openssl HS256 + wget) |
+| `.github/scripts/smoke-plan-generate.sh` | JVM 컨테이너용 스모크(psql + openssl HS256 + wget). `SMOKE_MODE=readonly`(prod용, curl) 추가 |
+| `infra/docker-compose.ai-planner.prod-spring.yml` | prod 전환용 Spring compose(backend 하나). 서버에 `compose.spring.yml` 로 복사됨 |
+| `.github/scripts/prod-cutover.sh` | prod 전환 서버 측 단계 스크립트(precheck/backup/pull/free-memory/replace/smoke/record/rollback) |
 
 기존 `ci.yml`/`deploy.yml`/`deploy-test.yml`/`canary.yml`/`release.yml`은 변경하지 않았다.
 
@@ -76,11 +78,11 @@ docker build -f backend-spring/Dockerfile -t ai-planner-backend-spring .
 ## 5. test 서버 교체 (deploy-spring.yml)
 
 ### 5.1 실행 방법
-GitHub Actions > "Deploy Spring Backend (test, manual only)" > Run workflow. 입력:
+GitHub Actions > "Deploy Spring Backend (manual only)" > Run workflow. test 용 입력(prod 는 7절):
 
 | 입력 | 값 | 동작 |
 |---|---|---|
-| `target` | `test` 만 허용 | `prod` 선택 시 첫 스텝(Guard target)에서 오류로 즉시 실패 |
+| `target` | `test` | prod 는 7절. `confirm` 은 test 에서 무시됨 |
 | `deploy` | `false`(기본) | 이미지 빌드/푸시(`ghcr.io/<owner>/ai-planner-backend:spring-<sha>`)까지만 |
 | `deploy` | `true` | 빌드 후 아래 5.2 절차로 test 서버 교체 |
 | `rollback` | `true` | 빌드/배포 없이 Spring 컨테이너를 제거하고 NestJS test 로 복귀만 수행 |
@@ -129,4 +131,96 @@ GitHub Actions > "Deploy Spring Backend (test, manual only)" > Run workflow. 입
 - [ ] 서버 `.env` 에 `JWT_SECRET`/`KAKAO_REST_API_KEY` 가 있는지(JWT_SECRET 이 없으면 스모크 실패), GA4 시크릿이 0바이트일 때 Spring 의 GA4 호출 동작.
 - [ ] test 서버에서 Prisma `migrate deploy` 가 `flyway_schema_history` 존재 후에도 롤백 시 정상인지.
 - [ ] nginx 프록시 read timeout 이 `/api/plan/generate` 소요시간에 충분한지, 헤더(`X-API-*`) 통과 여부.
-- [ ] prod 전환 시: `/srv/apps/ai-planner/compose.yml` 내용, 관리자 seed(`SEED_*`) 대체 방식, `deploy.yml` 자동 트리거(`backend/**` push) 가 `backend-spring/**` 에 반응하지 않는 점에 따른 배포 워크플로 결정. prod 는 이 워크플로가 지원하지 않는다.
+- [ ] prod 전환 관련 미확인 사항은 7.7절.
+
+## 7. prod 수동 전환 (deploy-spring.yml, target=prod)
+
+NestJS prod 컨테이너(`ai-planner-backend`)를 같은 이름의 Spring 컨테이너로 교체한다. nginx/프론트(`BACKEND_URL=http://ai-planner-backend:4000`)는 변경 없음.
+`deploy.yml`, prod compose(서버 `compose.yml`), nginx 는 수정하지 않는다. 전체 계획: `~/.claude/plans/prod-cutover-spring.md`.
+**이 문서와 워크플로를 작성한 시점에는 prod 서버에 접속하지 않았고 워크플로를 실행하지 않았다(7.7절 참고).**
+
+### 7.1 사전 조건 (go/no-go)
+1. test 에서 사용자 확인 완료: 이메일/비밀번호 로그인, 소셜 3종, 플랜 생성·저장·수정, 워크스페이스 초대(메일), 결제(Toss 테스트 키), admin 화면.
+2. test Spring 24~48시간 soak: 스왑 증가, OOMKilled, 에러 로그/Sentry 이상 없음. x86 에서 `memtest.sh stability` 재측정(MEMORY.md).
+3. 이 워크플로 PR 리뷰·병합, `target=prod, deploy=false` 로 이미지(`:spring-<sha>`) 빌드 확인(서버 변경 없음, confirm 불필요).
+4. 전환 시각: KST 04:00~05:00 권장(03:00/03:30 크론 종료 후, 트래픽 최소). Toss 웹훅 시각과 겹치지 않는지 확인.
+5. test 스택(backend-test/frontend-test)을 전환 중 내리는 것에 동의(메모리 때문에 상시 병행 불가). 이후 test 가 필요하면 수동으로 올린다.
+6. 서버 `/srv/apps/ai-planner/compose.yml` 이 저장소 `infra/docker-compose.ai-planner.prod.yml` 과 같아야 한다(롤백이 의존). 다르면 사전 점검에서 실패한다.
+7. 알림 채널(Sentry, 직접 확인) 준비. 사용자 영향: 약 20~40초 API 5xx.
+8. 워크플로를 실행할 ref 는 prod 와 같은 코드 상태(권장: main 또는 병합된 develop)이어야 compose 해시 비교가 의미 있다.
+
+### 7.2 실행 방법
+Actions > "Deploy Spring Backend (manual only)" > Run workflow:
+
+| 입력 | 값 | 비고 |
+|---|---|---|
+| `target` | `prod` | |
+| `deploy` | `true` | `false` 면 이미지 빌드/푸시만(confirm 불필요) |
+| `rollback` | `false` | `true` 면 7.5절 수동 롤백만 수행(배포 안 함) |
+| `confirm` | `CUTOVER-PROD` | prod 의 deploy=true 또는 rollback=true 일 때 정확히 일치해야 함. 아니면 `guard` job 에서 즉시 실패하고 아무것도 실행되지 않음 |
+| `allow_compose_drift` | `false`(기본) | 서버 compose.yml 해시가 저장소와 다를 때 `true` 면 경고만 하고 진행 |
+
+동시 실행: concurrency 그룹 `deploy-spring` 하나라 test/prod 가 동시에 돌지 않는다(대기열에 들어감).
+필요 시크릿은 `deploy.yml` 과 같은 `EC2_HOST`/`EC2_USERNAME`/`EC2_SSH_KEY`.
+
+### 7.3 단계별 동작
+job 순서: `guard` -> `prod-precheck-backup`(a, b) -> `prod-preserve-rollback`(c) -> `build`(d, 공용 job, 병렬) -> `prod-deploy`(d~i). 서버 측 로직은 `.github/scripts/prod-cutover.sh`, 실패 시 `[prod][<stage>] FAILED` 로 단계가 출력된다.
+
+| 단계 | 내용 |
+|---|---|
+| a. 사전 점검(읽기 전용) | backend/frontend/postgres 가 healthy, 루트 여유 >= 1GB, `.env`·`secrets/ga4-sa.json`(파일)·`compose.yml`·네트워크(`ai-planner_app-net`, `proxy-net`) 존재, 이미 Spring 이면 중단, `free -m`/`docker stats` 기록, 서버 compose.yml sha256 vs 저장소(다르면 `allow_compose_drift=false` 일 때 실패) |
+| b. DB 백업 | `/srv/backups`(없으면 700 으로 생성)에 `aiplanner-<UTC>.sql.gz`. DB 이름은 `aiplanner` 고정. `gzip -t`, 크기 > 1KB, dump 헤더 확인 후 확정. 7일 초과 백업만 삭제. 파일명/크기 로그 |
+| c. 롤백 이미지 보존 | GHCR `:latest` digest 로그 -> `:nestjs-rollback` 이 **없을 때만** `docker buildx imagetools create`(레지스트리 측 재태그). `:latest` 가 Spring(JAVA_OPTS 존재)이면 거부. 이미 있으면 건너뜀. 이 job 만 `packages: write` |
+| d. 이미지 | `build` job 이 `:spring-<sha>` push, 서버에서 선 pull, `docker image prune -f` 만(`-a` 금지) |
+| e. 메모리 확보 | `docker stop ai-planner-backend-test ai-planner-frontend-test`(없어도 계속), `free -m` |
+| f. 교체 | 서버로 올린 compose 를 `compose.spring.yml` 로 배치 -> `config -q` 검증 -> `docker stop ai-planner-backend` -> `SPRING_BACKEND_IMAGE=... docker compose -f compose.spring.yml --env-file .env up -d --no-build backend` -> healthy 대기(3초 x 60, exited 면 즉시 실패). 컨테이너 제거는 compose 가 처리 |
+| g. 읽기 전용 스모크 | `SMOKE_MODE=readonly`: `/api/version` 에 java, `/api/budget/limits` 200, 무토큰 `/api/plan/list`·`/api/admin/summary` 401, DB 의 기존 사용자 1명(삭제/정지 아님)용 HS256 토큰(컨테이너 `JWT_SECRET` 사용, 값 미출력)으로 `/api/plan/list`·`/api/subscription/status` 200, `/api/auth/{google,kakao,naver}` 302 + `redirect_uri=https://date-planner.us/api/auth/<p>/callback`. 이어서 러너에서 공개 URL `https://date-planner.us/api/version` 확인. **`/api/plan/generate` 는 prod 에서 호출하지 않는다** |
+| h. 자동 롤백 | f 이후 단계 중 실패/취소 시(공개 URL 확인 전까지) Spring 제거 -> 서버 로컬 `:latest` 가 NestJS 면 그대로, 아니면 `:nestjs-rollback` pull 후 로컬 `:latest` 로 태그 -> 기존 `compose.yml` 로 `up -d --no-build --no-deps --pull never backend` -> healthy 확인 -> 워크플로 실패. test 컨테이너는 자동 복구하지 않는다 |
+| i. 기록 | `docker stats`, `free -m`, 스왑, OOMKilled/RestartCount, 1시간 관찰 명령 출력(실패해도 배포 결과에는 영향 없음) |
+
+a~e 중 실패하면 NestJS 는 건드리지 않은 상태라 롤백이 실행되지 않는다(b 이후 실패 시 백업 파일은 남음).
+
+### 7.4 예상 다운타임
+`docker stop ai-planner-backend` 부터 Spring healthy 까지 약 20~40초(JVM 기동 약 3초 + 컨테이너 교체 + healthcheck 30초 주기). 정확한 값은 워크플로 로그의 `다운타임 시작/종료` 시각(UTC)으로 확인.
+
+### 7.5 수동 롤백
+- 워크플로: `target=prod, rollback=true, confirm=CUTOVER-PROD`. 서버에서 이미 NestJS 가 healthy 면 아무것도 바꾸지 않는다.
+- 서버 직접(사용자가 수동 실행): `cd /srv/apps/ai-planner && docker rm -f ai-planner-backend && docker compose -f compose.yml --env-file .env up -d --no-build --no-deps --pull never backend` (로컬 `:latest` 가 NestJS 가 아니면 먼저 `docker pull ghcr.io/<owner>/ai-planner-backend:nestjs-rollback && docker tag ... :latest`).
+- DB: Flyway 가 `flyway_schema_history` 만 추가하므로 보통 복구 불필요. 데이터 문제가 의심되면 `/srv/backups/aiplanner-*.sql.gz` 로 복원(별도 판단, 자동화하지 않음).
+- 롤백 후 `deploy-test.yml`/수동으로 test 컨테이너를 올릴 때 메모리 여유를 먼저 확인한다.
+
+### 7.6 전환 후 점검
+워크플로 마지막 로그(단계 i)에 같은 명령이 출력된다.
+```bash
+docker logs --since 10m ai-planner-backend 2>&1 | grep -iE 'error|exception|warn' | tail -50
+docker stats --no-stream; free -m; vmstat 5 5   # si/so 가 계속 0 이 아니면 스왑 폭주
+docker inspect -f 'OOMKilled={{.State.OOMKilled}} Restarts={{.RestartCount}} Health={{.State.Health.Status}}' ai-planner-backend
+docker logs --since 1h ai-planner-backend 2>&1 | grep -iE 'schedul|cleanup|cron' | tail   # 03:00/03:30 KST 첫 크론 후
+curl -s https://date-planner.us/api/version
+```
+추가 확인: admin 로그인, 이메일 로그인, 소셜 로그인 1회, Sentry 신규 이슈.
+
+### 7.7 알려진 위험
+- **메모리**: t3.micro 916MB. Spring 약 265MB + FE 37 + PG 31 + nginx 7 = 약 340MB 추정(test 내림 전제). 상시 test 병행은 불가. 한도 초과 시 `mem_limit` 288m 또는 인스턴스 상향. cpus `2.0` 은 로컬 실측 조건.
+- **크론**: Spring 의 `SCHEDULER_ENABLED` 기본값 true(서버 `.env` 에 없음 = NestJS 와 동일 동작). 첫 실행(03:00/03:30 KST)에서 만료 토큰 / deletedAt 30일 경과 사용자 삭제. 전환 직후 로그 확인, 필요하면 test 에서 DB 사본으로 리허설.
+- **관리자 seed**: Spring 은 seed 가 "있으면 건너뜀"이다. 원본(`deploy.yml` seed 단계)은 매 배포마다 비밀번호/권한을 upsert 한다. 전환 후 `deploy.yml` 이 다시 돌기 전까지(2단계) 비밀번호 변경은 DB 직접 수정이 필요하다. 이 워크플로는 seed 를 실행하지 않는다.
+- **`deploy.yml` 과의 충돌**: `main` 에 `backend/**` 가 push 되면 NestJS 이미지가 빌드되어 같은 컨테이너명으로 prod 를 자동 배포해 Spring 을 덮어쓴다. 전환 기간(2단계 전까지) `main` 으로 `backend/**` 변경을 병합하지 않는다. 또한 `deploy.yml` 의 `image prune -af` 는 미사용 이미지(롤백용 NestJS 로컬 이미지)를 삭제하므로 레지스트리 `:nestjs-rollback` 이 기준이다.
+- **GHCR `:latest`**: c 단계는 전환 전 `:latest` 가 NestJS 라는 전제. 이미 Spring 이면 거부한다.
+- 소셜 로그인 `state` 는 세션(JSESSIONID)에 저장 -> 단일 인스턴스에서만 안전.
+- 롤백 후 Spring 이 만든 데이터는 NestJS 와 같은 스키마를 쓰므로 호환된다고 가정(계약 diff 근거, prod 에서는 미검증).
+
+### 7.8 서버에서 확인된 사실 / 미확인 사실
+확인됨(계획서 기준, 서버 읽기 전용 점검 결과로 보고됨. 이번 작업에서 재확인하지 않음):
+- 컨테이너 `ai-planner-backend`/`-frontend`/`-postgres` 존재, nginx 와 프론트 admin 프록시가 `ai-planner-backend:4000` 사용.
+- prod `.env`: `DATABASE_URL` 형식 정상, `JWT_SECRET` 존재, `SCHEDULER_ENABLED`/`TURNSTILE_SECRET_KEY` 없음, GA4 서비스 계정 파일 0바이트.
+- Flyway baseline 은 test DB 에서 검증. 디스크 여유 약 1.7GB, 인스턴스 t3.micro 916MB.
+
+미확인(첫 실행 로그로 확인):
+- [ ] `/srv/backups` 존재 여부와 권한(없으면 `mkdir`, 실패 시 `sudo` 시도 -> 패스워드 없는 sudo 가정).
+- [ ] 서버 `compose.yml` 의 sha256 이 저장소와 동일한지.
+- [ ] 서버에 `curl`, `openssl`, `stat -c`(GNU) 존재(사전 점검에서 curl/openssl 확인).
+- [ ] 정지된 NestJS 컨테이너가 같은 project/서비스로 compose recreate 되는지, `up --pull never` 가 `pull_policy: always` 를 덮어쓰는지(실패 시 자동 롤백 경로가 영향받음).
+- [ ] `docker exec ai-planner-postgres pg_dump` 가 `POSTGRES_USER` 환경변수로 인증되는지(소켓 trust 가정).
+- [ ] 서버의 GHCR pull 권한(`GITHUB_TOKEN`, `packages: read`)과 레지스트리 `:latest`/`:nestjs-rollback` 실제 digest.
+- [ ] 스모크의 사용자 조회 SQL 이 prod 스키마와 일치(`"User"`, `deletedAt`, `isSuspended`).
+- [ ] 로컬 Docker(`docker compose config`, actionlint, shellcheck)로만 검증했고 GitHub Actions 환경/ssh-action 의 `envs` 전달·`set -E` 동작은 첫 실행 전까지 미검증.
