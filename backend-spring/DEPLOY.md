@@ -10,7 +10,8 @@
 | `backend-spring/Dockerfile` | JDK21 빌드 → JRE21 alpine 런타임, non-root(uid 1001), 포트 4000, `HEALTHCHECK GET /health` |
 | `backend-spring/Dockerfile.dockerignore` | 루트 컨텍스트 빌드용 ignore (BuildKit) |
 | `.github/workflows/ci-spring.yml` | PR(`backend-spring/**`)에서 `./gradlew build` + Docker dry-run. job명 `Spring Build & Test`, `Spring Docker Build` |
-| `.github/workflows/deploy-spring.yml` | **workflow_dispatch 전용 초안.** 자동 트리거 없음. `deploy=false`(기본)면 이미지 push까지만 |
+| `.github/workflows/deploy-spring.yml` | **workflow_dispatch 전용, test 서버만 지원.** 자동 트리거 없음. `deploy=false`(기본)면 이미지 push까지만. 자세한 절차는 5절 |
+| `infra/docker-compose.ai-planner.test-spring.yml` | test 서버용 Spring compose(backend 하나). 서버에 `compose.spring.yml` 로 복사됨 |
 | `.github/scripts/smoke-plan-generate.sh` | JVM 컨테이너용 스모크(psql + openssl HS256 + wget) |
 
 기존 `ci.yml`/`deploy.yml`/`deploy-test.yml`/`canary.yml`/`release.yml`은 변경하지 않았다.
@@ -49,8 +50,8 @@ docker build -f backend-spring/Dockerfile -t ai-planner-backend-spring .
 
 ### 방안 (우선순위 순)
 1. **교체 직전 현재 이미지를 고정 태그로 보존**: `docker tag <현재 이미지ID> ghcr.io/jaylenyu/ai-planner-backend:rollback-<타임스탬프>`. 단 `docker image prune -a`는 태그 유무와 무관하게 컨테이너가 쓰지 않는 이미지를 모두 삭제하므로, 태그만으로는 보존되지 않는다. **`-a`를 빼고** `docker image prune -f`(dangling만 정리)를 쓰고, 오래된 `rollback-*` 태그는 최근 3개만 남기고 `docker rmi`로 정리한다.
-   - `deploy-spring.yml` 초안이 이 방식(rollback 태그 생성 → dangling만 prune → 최근 3개 유지)을 구현한다.
-2. **배포 이미지에 불변 태그 사용**: compose의 backend `image`를 `${BACKEND_IMAGE:-ghcr.io/jaylenyu/ai-planner-backend:latest}` 처럼 변수화하고 `.env`의 `BACKEND_IMAGE`에 `:spring-<sha>`를 기록. 롤백은 `.env` 값을 이전 태그로 되돌리고 `docker compose up -d --no-build backend`. (`deploy-spring.yml` 초안은 `.env`의 `BACKEND_IMAGE`를 갱신한다.)
+   - (prod 전환 시 적용할 방안이다. 현재 `deploy-spring.yml`(test 전용)은 `docker image prune -f`(dangling 만)만 실행하고 rollback 태그는 만들지 않는다. test 의 NestJS 이미지는 정지된 컨테이너가 참조하므로 보존된다.)
+2. **배포 이미지에 불변 태그 사용**: compose의 backend `image`를 변수화하고 불변 태그(`:spring-<sha>`)를 지정. test 는 `infra/docker-compose.ai-planner.test-spring.yml` 이 `${SPRING_BACKEND_IMAGE:?...}` 를 필수로 요구하며, 워크플로가 셸 환경변수로 주입한다(서버 `.env` 는 수정하지 않는다).
 3. **NestJS 최종 이미지 고정**: 전환 직전의 NestJS prod 이미지를 `:nestjs-final`(또는 확정 sha)로 GHCR에 별도 태그 push해 두면 서버 상태와 무관하게 pull 가능. 계획 11단계(prod 교체) 직전에 수행.
 
 ### 롤백 절차 (전환 후 문제 발생 시)
@@ -71,14 +72,61 @@ docker build -f backend-spring/Dockerfile -t ai-planner-backend-spring .
 
 `SMOKE_STRICT=1`(기본)은 prod(`deploy.yml`) 기준, `SMOKE_STRICT=0`은 test(`deploy-test.yml`: Kakao 키 경고만 검사, 사용자가 없으면 skip) 기준이다. 전제: Spring 로그가 NestJS와 동일 문구를 남길 것(계획의 로그 포맷 보존 항목). DB 사용자/DB명은 백엔드 컨테이너의 `DATABASE_URL`에서 추출하며, 추출 불가 시 `PGUSER`/`PGDATABASE`로 지정한다.
 
-## 5. 서버 확인 필요 항목
 
-- [ ] `/srv/apps/ai-planner/compose.yml` 실제 내용: backend 서비스명/`container_name`, `image` 참조 방식, `command`, 볼륨, `mem_limit`, healthcheck, `env_file`. (저장소의 `infra/docker-compose.ai-planner.prod.yml`과 동일한지 — `deploy.yml`이 이 파일을 `compose.yml`로 덮어쓰므로 저장소 파일이 원본일 가능성이 높으나 서버에서 확인)
-- [ ] nginx upstream(`/srv/infra/nginx/conf.d/`): 컨테이너명/포트(4000) 가정이 유지되는지, 프록시 read timeout이 `/api/plan/generate` 소요시간에 충분한지, 헤더(`X-API-*`) 통과 여부.
-- [ ] test 스택: test compose에 postgres가 없다. test 백엔드가 어느 Postgres 컨테이너/DB를 쓰는지(`DATABASE_URL`), `deploy-spring.yml`의 `postgres=ai-planner-postgres` 가정이 맞는지, 스택 디렉터리(`/srv/apps/ai-planner-test`)와 `.env` 위치.
-- [ ] EC2 인스턴스 사양/가용 메모리: JVM 백엔드 한도를 얼마까지 줄 수 있는지(현재 backend 128m + postgres 160m + frontend + 기타). 상향 필요 시 비용 영향.
-- [ ] 서버 `.env`의 `DATABASE_URL` 형식과 Spring의 JDBC 변환 호환, `JWT_SECRET` 존재, `GOOGLE_*`/`EMAIL_*`/`KAKAO_REST_API_KEY` 등 `deploy.yml`이 검증하는 키.
-- [ ] GHCR 로그인/권한: 서버가 `ai-planner-backend:spring-*`, `rollback-*` 태그를 pull 가능한지, 서버 디스크 여유(이미지 여러 개 보존 시).
-- [ ] 서버의 현재 Postgres 버전(compose상 `postgres:16-alpine`)과 Flyway `baseline-on-migrate` 적용 시 `_prisma_migrations`/`flyway_schema_history` 공존 동작, Prisma `migrate deploy`가 롤백 시 정상인지(test 서버에서 사전 검증).
-- [ ] 관리자 seed(`SEED_*`) 대체 방식 결정 (Node 의존 제거 필요).
-- [ ] 기존 `deploy.yml`의 자동 트리거(`backend/**` push)는 `backend-spring/**` 변경에 반응하지 않는다. 실제 전환(계획 11~12단계)에서 어떤 워크플로가 Spring 이미지를 `:latest`로 배포할지 결정 필요.
+## 5. test 서버 교체 (deploy-spring.yml)
+
+### 5.1 실행 방법
+GitHub Actions > "Deploy Spring Backend (test, manual only)" > Run workflow. 입력:
+
+| 입력 | 값 | 동작 |
+|---|---|---|
+| `target` | `test` 만 허용 | `prod` 선택 시 첫 스텝(Guard target)에서 오류로 즉시 실패 |
+| `deploy` | `false`(기본) | 이미지 빌드/푸시(`ghcr.io/<owner>/ai-planner-backend:spring-<sha>`)까지만 |
+| `deploy` | `true` | 빌드 후 아래 5.2 절차로 test 서버 교체 |
+| `rollback` | `true` | 빌드/배포 없이 Spring 컨테이너를 제거하고 NestJS test 로 복귀만 수행 |
+
+권장 순서: `deploy=false` 로 이미지 빌드 확인 → `deploy=true`. 시크릿은 `deploy-test.yml` 과 같은 `EC2_HOST`/`EC2_USERNAME`/`EC2_SSH_KEY`.
+
+### 5.2 deploy=true 절차
+1. `infra/docker-compose.ai-planner.test-spring.yml` 을 서버 `/srv/apps/ai-planner-test/compose.spring.yml` 로 scp (기존 `compose.yml` 은 건드리지 않음), 스모크 스크립트를 `/tmp` 로 scp.
+2. ssh: `docker ps`/`free -m`/`docker stats --no-stream` 기록 → GHCR 로그인, 이미지 pull(`image prune -f` 만, `-a` 아님) → `docker stop ai-planner-backend-test`(없거나 멈춰 있어도 계속) → `SPRING_BACKEND_IMAGE=<이미지> docker compose -f compose.spring.yml --env-file .env up -d --no-build backend` → healthy 대기(3초 x 60회, 컨테이너가 exited 되면 즉시 실패).
+3. `SMOKE_STRICT=0 smoke-plan-generate.sh ai-planner-backend-test <postgres 컨테이너>` 실행.
+4. 성공 시 `docker stats --no-stream` 와 `free -m` 를 로그에 남긴다.
+5. **3 단계까지 중 하나라도 실패하면 자동 롤백**: `docker rm -f ai-planner-backend-test` 후 `compose.yml`(NestJS test)로 `up -d backend`, 워크플로는 실패로 끝난다.
+
+### 5.3 수동 롤백
+- 권장: 워크플로를 `rollback=true`(target=test)로 실행.
+- 서버에서 직접(사용자가 수동 실행): 
+  ```bash
+  cd /srv/apps/ai-planner-test
+  docker rm -f ai-planner-backend-test
+  docker compose -f compose.yml --env-file .env up -d backend   # 이미지가 없으면 ghcr 로그인 후 :canary pull
+  ```
+- Flyway 가 `flyway_schema_history` 테이블을 추가했을 수 있으나 NestJS/Prisma 는 무시한다는 가정(3절 참고)은 test 에서 아직 검증되지 않았다.
+
+### 5.4 주의: canary 배포와의 충돌
+- `deploy-test.yml`(canary 브랜치 배포)은 매번 `infra/docker-compose.ai-planner.test.yml` 로 서버 `compose.yml` 을 덮어쓰고, `backend/` 변경이 있으면 `up -d backend` 를 실행한다. **Spring test 가 떠 있는 동안 backend/ 변경이 canary 에 올라가면 NestJS test 백엔드가 같은 이름(`ai-planner-backend-test`)으로 다시 떠 Spring 을 대체한다.** Spring 검증 기간에는 canary 에 `backend/` 변경을 올리지 않거나, 올라간 뒤에는 `deploy-spring.yml` 을 다시 실행한다.
+- 같은 이유로 frontend 만 변경된 canary 배포는 backend 를 건드리지 않는다(`backend_changed=false`면 backend 서비스는 up 대상이 아님).
+- `deploy-test.yml` 은 `docker image prune -af` 를 실행한다. 컨테이너가 쓰지 않는 이미지는 삭제되므로 Spring 이 내려가 있고 NestJS 컨테이너도 없으면 이미지가 사라질 수 있다(롤백 시 pull 필요).
+- nginx 의 CORS 헤더는 프론트와 same-origin 호출이라 백엔드 교체의 영향이 없다(Spring 은 컨테이너명/포트 4000 으로 동일 응답).
+- 두 compose 는 같은 디렉터리라 같은 compose project 로 취급되어, `up` 시 같은 서비스명(`backend`)의 컨테이너를 recreate 하는 방식으로 교체된다(미검증, 아래 6절).
+
+## 6. 서버에서 확인된 사실 / 미확인 사실
+
+### 확인됨 (서버를 읽기 전용으로 점검한 결과)
+- test 스택 경로 `/srv/apps/ai-planner-test/`: `compose.yml`, `.env`, `secrets/ga4-sa.json`(0바이트).
+- nginx 는 test 백엔드를 컨테이너명 `ai-planner-backend-test:4000` 으로 프록시. 네트워크는 `ai-planner_app-net`(external), `proxy-net`(external).
+- `.env`(`env_file`)에 Spring 이 필요한 키는 이미 있거나 기본값/폴백이 있음. `DATABASE_URL` 은 `postgresql://` 형식이며 Spring 이 JDBC 로 변환. `SCHEDULER_ENABLED=false`, `REDIS_HOST` 없음.
+- 기존 NestJS test compose 는 저장소의 `infra/docker-compose.ai-planner.test.yml` 이며 canary 배포가 서버 `compose.yml` 로 덮어쓴다.
+- 한도(mem_limit 320m, mem_reservation 256m, healthcheck start_period 30s)의 근거는 로컬 Docker 실측(`MEMORY.md`).
+
+### 미확인 (실행 전 또는 첫 실행 로그로 확인 필요)
+- [ ] test DB 를 가진 postgres 컨테이너명. 워크플로의 `POSTGRES_CONTAINER=ai-planner-postgres` 는 prod compose 기준 가정이며, 틀리면 스모크가 실패 -> 자동 롤백된다.
+- [ ] EC2 사양/가용 메모리와 NestJS test(150m)+prod+frontend+postgres 공존 시 여유. `cpus: "2.0"` 은 로컬 실측 조건이며 서버 재측정 필요. `docker stats` 출력으로 확인.
+- [ ] 서버의 GHCR 로그인/pull 권한(워크플로가 `GITHUB_TOKEN` 으로 로그인, `packages: read`). 패키지가 Actions 에서 읽기 가능해야 함.
+- [ ] 같은 project/서비스명으로 NestJS 정지 컨테이너가 Spring 으로 recreate 되는지, 이름 충돌 없는지(실패 시 자동 롤백으로 복귀).
+- [ ] 서버 `compose.yml` 이 저장소 `docker-compose.ai-planner.test.yml` 과 동일한지(롤백이 이 파일에 의존). 
+- [ ] 서버 `.env` 에 `JWT_SECRET`/`KAKAO_REST_API_KEY` 가 있는지(JWT_SECRET 이 없으면 스모크 실패), GA4 시크릿이 0바이트일 때 Spring 의 GA4 호출 동작.
+- [ ] test 서버에서 Prisma `migrate deploy` 가 `flyway_schema_history` 존재 후에도 롤백 시 정상인지.
+- [ ] nginx 프록시 read timeout 이 `/api/plan/generate` 소요시간에 충분한지, 헤더(`X-API-*`) 통과 여부.
+- [ ] prod 전환 시: `/srv/apps/ai-planner/compose.yml` 내용, 관리자 seed(`SEED_*`) 대체 방식, `deploy.yml` 자동 트리거(`backend/**` push) 가 `backend-spring/**` 에 반응하지 않는 점에 따른 배포 워크플로 결정. prod 는 이 워크플로가 지원하지 않는다.
