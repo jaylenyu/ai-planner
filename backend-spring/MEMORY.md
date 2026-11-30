@@ -21,7 +21,7 @@ compose:
 ```yaml
 mem_limit: 320m          # 288m 도 통과했으나 여유 32MB 확보용. 256m 은 최악 경로에서 OOMKilled
 mem_reservation: 256m
-cpus: 1.0                # 미실측(하네스는 2 CPU). 기동 CPU 는 TieredStopAtLevel=1 로 -35%. 1.0 에서 기동시간은 서버에서 확인
+cpus: 2.0                # 실측 조건(t3.micro 2 vCPU). 낮추면 기동/GC 시간이 늘어나므로 서버에서 재측정 후 결정
 healthcheck:
   start_period: 30s      # 로컬 기동 2.5~3.3s. t3.micro 크레딧/공존 시 3~5배 가정해도 15s 이내
 ```
