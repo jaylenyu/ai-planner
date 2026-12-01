@@ -45,7 +45,7 @@ export default function AdminBoardPage() {
         <KpiCard label="Sentry unresolved" value={formatNumber(data?.kpis.unresolvedSentryCount ?? 0)} />
       </div>
 
-      <div className="grid min-w-0 gap-5 xl:grid-cols-[1.1fr_0.9fr]">
+      <div className="grid min-w-0 gap-5 2xl:grid-cols-[1.1fr_0.9fr]">
         <AdminSectionCard title="최근 결제 실패" description="실패한 최근 결제를 빠르게 확인합니다.">
           <AdminTable
             rows={(data?.recentFailures ?? []).slice(0, 5)}
@@ -61,7 +61,7 @@ export default function AdminBoardPage() {
                   </div>
                 ),
               },
-              { header: '주문', cell: (p) => <span className="break-all">{p.orderId}</span> },
+              { header: '주문', cell: (p) => <span className="whitespace-nowrap">{p.orderId}</span> },
               { header: '금액', align: 'right', cell: (p) => `₩${formatWon(p.amount)}` },
               { header: '상태', cell: (p) => <PaymentBadge status={p.status} /> },
             ]}
@@ -75,7 +75,7 @@ export default function AdminBoardPage() {
             empty="최근 가입자가 없습니다."
             columns={[
               { header: '이메일', cell: (u) => <span className="font-bold break-all">{u.email}</span> },
-              { header: '역할', cell: (u) => <span className="text-fg-muted">{u.role}</span> },
+              { header: '역할', cell: (u) => <span className="whitespace-nowrap text-fg-muted">{u.role}</span> },
               { header: '가입일', align: 'right', cell: (u) => new Date(u.createdAt).toLocaleDateString('ko-KR') },
               {
                 header: '최근 접속',

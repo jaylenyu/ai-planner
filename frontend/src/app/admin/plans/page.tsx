@@ -138,7 +138,7 @@ export default function AdminPlansPage() {
         </div>
       </AdminSectionCard>
 
-      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+      <div className="grid min-w-0 gap-5 2xl:grid-cols-2">
         <AdminSectionCard title="이상 탐지" description="24시간 내 대량 생성 사용자를 경고 리스트로 분리합니다.">
           {overviewQuery.data?.suspiciousUsers.length ? (
             <div className="grid gap-2">

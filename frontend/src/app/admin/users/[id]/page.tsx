@@ -181,7 +181,7 @@ export default function AdminUserDetailPage() {
                       rows={user.subscription.payments}
                       rowKey={(p) => p.id}
                       columns={[
-                        { header: '주문', cell: (p) => <span className="break-all">{p.orderId}</span> },
+                        { header: '주문', cell: (p) => <span className="whitespace-nowrap">{p.orderId}</span> },
                         { header: '금액', align: 'right', cell: (p) => won(p.amount) },
                         { header: '상태', cell: (p) => <PaymentBadge status={p.status} /> },
                       ]}
@@ -196,7 +196,7 @@ export default function AdminUserDetailPage() {
                   rowKey={(p) => p.id}
                   empty="결제 내역이 없습니다."
                   columns={[
-                    { header: '주문', cell: (p) => <span className="break-all">{p.orderId}</span> },
+                    { header: '주문', cell: (p) => <span className="whitespace-nowrap">{p.orderId}</span> },
                     { header: '수단', className: 'text-fg-muted', cell: (p) => p.method },
                     { header: '금액', align: 'right', cell: (p) => won(p.amount) },
                     { header: '상태', cell: (p) => <PaymentBadge status={p.status} /> },

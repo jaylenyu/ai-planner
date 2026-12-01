@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 import { Table, TableContainer, Td, Th } from '@/components/ui/table';
 
 export type AdminColumn<T> = {
@@ -37,7 +38,7 @@ export function AdminTable<T>({
             rows.map((row, i) => (
               <tr key={rowKey(row, i)} className="hover:bg-surface-2">
                 {columns.map((c) => (
-                  <Td key={c.header} align={c.align} className={c.className}>
+                  <Td key={c.header} align={c.align} className={cn(c.align === 'right' && 'whitespace-nowrap', c.className)}>
                     {c.cell(row)}
                   </Td>
                 ))}

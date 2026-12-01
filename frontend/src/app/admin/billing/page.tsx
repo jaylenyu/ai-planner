@@ -43,7 +43,7 @@ export default function AdminBillingPage() {
         </div>
       </AdminSectionCard>
 
-      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+      <div className="grid min-w-0 gap-5 2xl:grid-cols-2">
         <AdminSectionCard title="활성 구독 테이블" description="현재 활성 상태인 구독과 요금제를 확인합니다.">
           <AdminTable
             rows={subscriptions}
@@ -72,7 +72,7 @@ export default function AdminBillingPage() {
                   </div>
                 ),
               },
-              { header: '주문', cell: (p) => <span className="break-all">{p.orderId}</span> },
+              { header: '주문', cell: (p) => <span className="whitespace-nowrap">{p.orderId}</span> },
               { header: '금액', align: 'right', cell: (p) => money(p.amount) },
               { header: '상태', cell: (p) => <PaymentBadge status={p.status} /> },
             ]}
@@ -86,7 +86,7 @@ export default function AdminBillingPage() {
             rowKey={(p) => p.id}
             empty="최근 결제가 없습니다."
             columns={[
-              { header: '주문', cell: (p) => <span className="break-all">{p.orderId}</span> },
+              { header: '주문', cell: (p) => <span className="whitespace-nowrap">{p.orderId}</span> },
               { header: '금액', align: 'right', cell: (p) => money(p.amount) },
               { header: '상태', cell: (p) => <PaymentBadge status={p.status} /> },
             ]}

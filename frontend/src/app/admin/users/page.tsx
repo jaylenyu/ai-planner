@@ -152,7 +152,7 @@ export default function AdminUsersPage() {
         id: 'createdAt',
         header: '가입일',
         cell: ({ row }) => (
-          <span className="text-fg-muted">
+          <span className="whitespace-nowrap text-fg-muted">
             {new Date(row.original.createdAt).toLocaleDateString('ko-KR')}
           </span>
         ),
@@ -169,7 +169,7 @@ export default function AdminUsersPage() {
         id: 'provider',
         header: 'provider',
         cell: ({ row }) => (
-          <span className="text-fg-muted">
+          <span className="whitespace-nowrap text-fg-muted">
             {row.original.googleId
               ? 'Google'
               : row.original.kakaoId
@@ -196,7 +196,7 @@ export default function AdminUsersPage() {
           row.original.subscription ? (
             <SubscriptionBadge status={row.original.subscription.status} />
           ) : (
-            <span className="text-fg-muted">-</span>
+            <span className="whitespace-nowrap text-fg-muted">-</span>
           )
         ),
       },
@@ -206,7 +206,7 @@ export default function AdminUsersPage() {
         id: 'lastLoginAt',
         header: '최근 접속',
         cell: ({ row }) => (
-          <span className="text-fg-muted">
+          <span className="whitespace-nowrap text-fg-muted">
             {row.original.lastLoginAt
               ? new Date(row.original.lastLoginAt).toLocaleDateString('ko-KR')
               : '-'}
@@ -222,7 +222,7 @@ export default function AdminUsersPage() {
           const user = row.original;
 
           return (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-2 whitespace-nowrap">
               <Button asChild variant="ghost" size="sm">
                 <Link href={`/admin/users/${user.id}`}>상세</Link>
               </Button>
@@ -376,9 +376,9 @@ export default function AdminUsersPage() {
       ) : null}
 
       <Card className="grid min-w-0 gap-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
           <h2 className="text-[1rem] font-extrabold">사용자 목록</h2>
-          <div className="text-right text-cell text-fg-muted">
+          <div className="text-cell text-fg-muted sm:text-right">
             <p className="tnum">
               {loadedCount} / {total}명
             </p>
