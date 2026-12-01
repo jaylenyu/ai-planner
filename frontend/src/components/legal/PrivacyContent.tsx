@@ -7,54 +7,54 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
     <div
       className={
         embedded
-          ? 'space-y-8 text-sm leading-relaxed text-stone-700'
-          : 'rounded-3xl bg-white p-10 shadow-xl shadow-stone-200/60'
+          ? 'space-y-8 text-sm leading-relaxed text-fg'
+          : 'rounded-3xl bg-surface p-10 shadow-pop'
       }
     >
-      <header className="mb-10 border-b border-stone-200 pb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-orange-500">
+      <header className="mb-10 border-b border-border pb-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-brand-700">
           DatePlanner Privacy
         </p>
-        <h1 className="mt-3 text-3xl font-extrabold text-stone-900">
+        <h1 className="mt-3 text-3xl font-extrabold text-fg">
           개인정보 처리방침
         </h1>
-        <p className="mt-3 text-sm leading-relaxed text-stone-500">
+        <p className="mt-3 text-sm leading-relaxed text-fg-muted">
           DatePlanner(이하 &quot;회사&quot;)는 이용자의 개인정보를 중요하게
           생각하며, 개인정보 보호법, 정보통신망 이용촉진 및 정보보호 등에 관한 법률
           등 관련 법령을 준수합니다. 회사는 개인정보 처리방침을 통하여 이용자에게
           개인정보가 어떠한 목적과 방식으로 수집, 이용, 보관, 파기되는지를 명확히
           안내합니다.
         </p>
-        <p className="mt-1 text-xs text-stone-400">시행일자: 2026년 4월 14일</p>
+        <p className="mt-1 text-xs text-fg-muted">시행일자: 2026년 4월 14일</p>
       </header>
 
-      <section className="space-y-8 text-sm leading-relaxed text-stone-700">
+      <section className="space-y-8 text-sm leading-relaxed text-fg">
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">1. 수집하는 개인정보 항목</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">1. 수집하는 개인정보 항목</h2>
           <p>회사는 서비스 제공을 위해 다음과 같은 정보를 수집합니다.</p>
-          <h3 className="mt-3 text-base font-semibold text-stone-900">1) 회원 가입 시</h3>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <h3 className="mt-3 text-base font-semibold text-fg">1) 회원 가입 시</h3>
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>필수 정보: 이메일 주소, 비밀번호, 인증코드, 닉네임(선택 입력 시)</li>
             <li>
               OAuth 가입 시: 제공자 식별자, 인증된 이메일, 프로필 이미지 URL
               (제공자 정책상 제공되는 경우)
             </li>
           </ul>
-          <h3 className="mt-4 text-base font-semibold text-stone-900">2) 서비스 이용 시 자동 수집</h3>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <h3 className="mt-4 text-base font-semibold text-fg">2) 서비스 이용 시 자동 수집</h3>
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>접속 기록, IP 주소, 브라우저 정보, 디바이스 식별 값, 이용자의 요청 본문 및 응답 상태</li>
             <li>쿠키 및 비슷한 기술을 통한 서비스 이용 기록</li>
           </ul>
-          <h3 className="mt-4 text-base font-semibold text-stone-900">3) 고객지원 및 상담 시</h3>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <h3 className="mt-4 text-base font-semibold text-fg">3) 고객지원 및 상담 시</h3>
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>문의 내용, 이메일 주소, 스크린샷 등 추가로 제공한 자료</li>
           </ul>
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">2. 개인정보의 수집 및 이용 목적</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">2. 개인정보의 수집 및 이용 목적</h2>
           <p>회사는 수집한 개인정보를 다음 목적에 한하여 이용합니다.</p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>회원 식별, 가입 의사 확인, 중복 가입 방지 등 계정 관리</li>
             <li>AI 추천, 일정 저장, 알림 등 핵심 서비스 기능 제공</li>
             <li>불법 이용 방지, 보안 위협 탐지, 로그인 시도 제한 등 서비스 안전성 확보</li>
@@ -64,13 +64,13 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">3. 개인정보의 보유 및 이용 기간</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">3. 개인정보의 보유 및 이용 기간</h2>
           <p>
             회사는 개인정보 수집 및 이용 목적이 달성되면 지체 없이 파기합니다. 다만
             관련 법령에 따라 일정 기간 보관이 필요한 경우에는 해당 법령에서 정한 기간
             동안 보관합니다.
           </p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>계약 또는 청약철회 등에 관한 기록: 5년 (전자상거래법)</li>
             <li>대금 결제 및 재화 등의 공급에 관한 기록: 5년</li>
             <li>소비자의 불만 또는 분쟁 처리에 관한 기록: 3년</li>
@@ -83,12 +83,12 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">4. 개인정보의 제3자 제공</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">4. 개인정보의 제3자 제공</h2>
           <p>
             회사는 이용자의 사전 동의 없이 개인정보를 제3자에게 제공하지 않습니다.
             다만 아래의 경우는 예외로 합니다.
           </p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>이용자가 사전에 공개 또는 제3자 제공에 동의한 경우</li>
             <li>법령에 의거하거나 수사기관의 적법한 절차에 따른 요청이 있는 경우</li>
             <li>서비스 제공에 반드시 필요한 범위에서 특정 기업과 데이터를 공유해야 하는 경우 (사전에 고지 후 동의 절차 진행)</li>
@@ -96,9 +96,9 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">5. 개인정보의 처리 위탁</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">5. 개인정보의 처리 위탁</h2>
           <p>회사는 원활한 서비스 제공을 위하여 다음과 같이 개인정보 처리를 위탁할 수 있습니다.</p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>클라우드 인프라 및 데이터베이스 운영: AWS, Vercel 등</li>
             <li>이메일 및 알림 전송: AWS SES, 기타 전문 발송 대행사</li>
             <li>로그, 모니터링, 분석 도구: GA4, Sentry 등</li>
@@ -111,21 +111,21 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">6. 쿠키(Cookie)의 이용</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">6. 쿠키(Cookie)의 이용</h2>
           <p>
             회사는 개인 맞춤 서비스를 제공하기 위해 쿠키를 사용합니다. 쿠키는
             서비스를 운영하는 데 사용되는 서버가 이용자의 브라우저에 보내는 소량의
             정보이며, 이용자의 디바이스에 저장될 수 있습니다.
           </p>
           <p>이용자는 브라우저 설정에서 쿠키 저장을 허용하거나 거부할 수 있습니다.</p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>쿠키 허용: DatePlanner에 최적화된 추천과 이용 환경 제공</li>
             <li>쿠키 차단: 일부 맞춤형 기능 이용에 제한이 있을 수 있음</li>
           </ul>
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">7. 이용자의 권리와 행사 방법</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">7. 이용자의 권리와 행사 방법</h2>
           <p>
             이용자는 언제든지 자신의 개인정보를 열람하거나 정정, 삭제, 처리 정지를
             요구할 수 있습니다.
@@ -142,7 +142,7 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">8. 개인정보의 파기 절차 및 방법</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">8. 개인정보의 파기 절차 및 방법</h2>
           <p>
             회사는 개인정보 보유 기간이 경과하거나 처리 목적이 달성된 경우 지체 없이
             개인정보를 파기합니다.
@@ -158,9 +158,9 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">9. 개인정보의 안전성 확보 조치</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">9. 개인정보의 안전성 확보 조치</h2>
           <p>회사는 개인정보의 안전성 확보를 위해 다음과 같은 조치를 하고 있습니다.</p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>데이터 암호화: 비밀번호, 인증 토큰 등의 중요 정보는 암호화하여 저장</li>
             <li>접근 통제: 개인정보에 접근할 수 있는 인원을 최소화하고 접근 권한을 엄격히 관리</li>
             <li>보안 점검: 정기적인 취약점 점검과 침해 사고 대응 훈련 시행</li>
@@ -169,7 +169,7 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">10. 국외 이전에 관한 사항</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">10. 국외 이전에 관한 사항</h2>
           <p>
             회사는 글로벌 클라우드 인프라를 활용하여 서비스를 운영할 수 있으며, 이
             과정에서 개인정보가 국외로 이전될 수 있습니다.
@@ -182,7 +182,7 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">11. 이용자 및 법정대리인의 권리</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">11. 이용자 및 법정대리인의 권리</h2>
           <p>
             이용자와 법정대리인은 언제든지 개인정보 열람, 정정, 삭제, 처리 정지
             요구를 할 수 있으며, 회사는 지체 없이 이에 응합니다.
@@ -195,13 +195,13 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">12. 개인정보 보호책임자 및 담당자</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">12. 개인정보 보호책임자 및 담당자</h2>
           <p>
             회사는 개인정보 보호와 관련한 업무를 총괄하는 개인정보 보호책임자를
             지정하고 있습니다.
           </p>
-          <div className="mt-3 rounded-2xl border border-stone-200 bg-stone-50 p-4 text-sm text-stone-700">
-            <p className="font-semibold text-stone-900">개인정보 보호책임자</p>
+          <div className="mt-3 rounded-2xl border border-border bg-surface-2 p-4 text-sm text-fg">
+            <p className="font-semibold text-fg">개인정보 보호책임자</p>
             <p>이름: 유정인</p>
             <p>직책: CTO / 기술 총괄</p>
             <p>이메일: jaylenyu96@gmail.com</p>
@@ -213,13 +213,13 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">13. 권익침해 구제 방법</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">13. 권익침해 구제 방법</h2>
           <p>
             이용자는 개인정보 침해에 대한 피해를 구제받기 위하여 개인정보
             분쟁조정위원회, 개인정보 침해신고센터 등에 분쟁 해결이나 상담을 신청할 수
             있습니다.
           </p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>개인정보 침해신고센터 (privacy.kisa.or.kr / 국번 없이 118)</li>
             <li>개인정보 분쟁조정위원회 (www.kopico.go.kr / 1833-6972)</li>
             <li>대검찰청 사이버수사과 (spo.go.kr / 국번 없이 1301)</li>
@@ -228,7 +228,7 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">14. 개인정보 처리방침의 변경</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">14. 개인정보 처리방침의 변경</h2>
           <p>
             회사는 법령 또는 서비스 정책 변경에 따라 개인정보 처리방침을 개정할 수
             있으며, 개정 내용과 시행일을 최소 7일 전에 공지합니다.
@@ -241,7 +241,7 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">15. 부칙</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">15. 부칙</h2>
           <p>
             본 개인정보 처리방침은 2026년 4월 14일부터 적용되며, 이전에 시행되던
             처리방침은 본 방침으로 대체됩니다.

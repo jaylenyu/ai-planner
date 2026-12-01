@@ -54,13 +54,13 @@ export function UserMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-44 rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-card-hover)] border border-[var(--border-light)] py-1 z-50"
+          className="absolute right-0 mt-2 w-44 rounded-lg bg-surface shadow-pop border border-border py-1 z-50"
         >
           <button
             role="menuitem"
             type="button"
             onClick={() => navigate('/mypage')}
-            className="w-full px-4 py-2.5 text-left text-sm text-stone-700 hover:bg-stone-50 transition-colors"
+            className="w-full px-4 py-2.5 text-left text-sm text-fg hover:bg-surface-2 transition-colors"
           >
             마이페이지
           </button>
@@ -68,7 +68,7 @@ export function UserMenu() {
             role="menuitem"
             type="button"
             onClick={() => navigate('/settings')}
-            className="w-full px-4 py-2.5 text-left text-sm text-stone-700 hover:bg-stone-50 transition-colors"
+            className="w-full px-4 py-2.5 text-left text-sm text-fg hover:bg-surface-2 transition-colors"
           >
             설정
           </button>
@@ -77,17 +77,17 @@ export function UserMenu() {
               role="menuitem"
               type="button"
               onClick={() => navigate('/admin')}
-              className="w-full px-4 py-2.5 text-left text-sm text-stone-700 hover:bg-stone-50 transition-colors"
+              className="w-full px-4 py-2.5 text-left text-sm text-fg hover:bg-surface-2 transition-colors"
             >
               관리자
             </button>
           )}
-          <div className="my-1 h-px bg-[var(--border-light)]" />
+          <div className="my-1 h-px bg-border" />
           <button
             role="menuitem"
             type="button"
             onClick={() => void handleLogout()}
-            className="w-full px-4 py-2.5 text-left text-sm text-stone-500 hover:bg-stone-50 transition-colors"
+            className="w-full px-4 py-2.5 text-left text-sm text-fg-muted hover:bg-surface-2 transition-colors"
           >
             로그아웃
           </button>

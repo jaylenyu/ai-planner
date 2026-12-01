@@ -68,7 +68,7 @@ function AdminLoginContent() {
   };
 
   return (
-    <div data-density="compact" className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-fg">
+    <div data-density="compact" className="flex min-h-screen items-center justify-center bg-bg px-4 py-10 text-fg">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
           <AppLogo size="lg" className="justify-center" />

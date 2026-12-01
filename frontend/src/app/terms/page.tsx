@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <div className="min-h-screen bg-stone-50 py-16">
+    <div className="min-h-screen bg-surface-2 py-16">
       <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
         <TermsContent />
       </div>

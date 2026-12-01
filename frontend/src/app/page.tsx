@@ -107,17 +107,12 @@ export default async function Home() {
           aria-labelledby="hero-heading"
         >
           <div className="mx-auto grid max-w-280 justify-items-center gap-6 px-4 pt-[clamp(3rem,7vw,5.5rem)] text-center sm:px-6">
-            <p className="label-eyebrow uppercase animate-fade-in-up">
+            <p className="text-label font-bold tracking-[0.14em] text-brand-700 uppercase animate-fade-in-up">
               AI itinerary platform
             </p>
             <h1
               id="hero-heading"
-              className="max-w-[12em] text-balance font-extrabold animate-fade-in-up"
-              style={{
-                fontSize: "var(--font-size-display)",
-                lineHeight: 1.15,
-                letterSpacing: "-0.02em",
-              }}
+              className="max-w-[12em] text-balance text-display font-extrabold animate-fade-in-up"
             >
               대화 한 번으로
               <br />
@@ -185,15 +180,10 @@ export default async function Home() {
         >
           <div className="mx-auto grid max-w-280 items-start gap-6 px-4 sm:px-6 lg:grid-cols-[4fr_7fr] lg:gap-14">
             <div className="lg:sticky lg:top-24">
-              <p className="label-eyebrow mb-3 uppercase">Features</p>
+              <p className="text-label font-bold tracking-[0.14em] text-brand-700 mb-3 uppercase">Features</p>
               <h2
                 id="features-heading"
-                className="mb-3 text-balance font-extrabold"
-                style={{
-                  fontSize: "var(--font-size-h2)",
-                  lineHeight: 1.3,
-                  letterSpacing: "-0.01em",
-                }}
+                className="mb-3 text-balance text-h2 font-extrabold"
               >
                 알고 보면 더 편리한 디테일
               </h2>
@@ -256,14 +246,10 @@ export default async function Home() {
           aria-labelledby="cta-heading"
         >
           <div className="mx-auto grid max-w-190 justify-items-center gap-4 px-4 text-center sm:px-6">
-            <p className="label-eyebrow uppercase">Ready?</p>
+            <p className="text-label font-bold tracking-[0.14em] text-brand-700 uppercase">Ready?</p>
             <h2
               id="cta-heading"
-              className="text-balance font-extrabold"
-              style={{
-                fontSize: "var(--font-size-h1)",
-                lineHeight: 1.25,
-              }}
+              className="text-balance text-h1 font-extrabold"
             >
               지금 바로 DatePlanner로 플랜을 세워보세요.
             </h2>
