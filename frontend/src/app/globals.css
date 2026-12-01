@@ -6,7 +6,7 @@
    디자인 토큰 v1.1 / P2 (화이트 + 더스티 로즈/샌드). 원본: design-tokens-P2.css
    색 토큰은 역할 기반이며 다크 모드에서는 같은 이름의 값만 바뀐다.
    화면 밀도는 래퍼 요소의 data-density="comfortable|compact" 로 전환한다.
-   아래 LEGACY-COMPAT 블록이 이 값들을 옛 값으로 고정하고 있는 동안 앱 모양은 바뀌지 않는다.
+   옛 변수 이름은 파일 끝쪽 legacy-aliases 블록이 새 토큰으로 연결한다.
    ========================================================================== */
 
 /* ---------- 1. 라이트 (기본) ---------- */
@@ -408,149 +408,56 @@
   }
 }
 
-/* LEGACY-COMPAT: remove in slice 3 -- start
-   위 새 토큰을 "지금 앱이 쓰는 값"으로 고정해 시각 변화를 0 으로 만든다. 이 블록을 지우면 P2 팔레트/radius/밀도/다크가 켜진다.
-   :root:root:root (0,3,0) 가 라이트/다크 블록(0,2,0)을 모두 이기므로 시스템이 다크여도 라이트로 보인다.
-   참고: 기존 :root 의 --radius-md/lg/xl(14/20/28px)이 Tailwind 테마 변수를 덮어써서 rounded-md/lg/xl 은 지금 14/20/28px 이다. */
-:root:root:root {
-  color-scheme: light;
-  --bg: #faf9f7;
-  --surface: #ffffff;
-  --surface-2: #f7f6f3;
-  --border: #e7e0d8;
-  --border-strong: #e7e0d8;
-  --fg: #1c1917;
-  --fg-muted: #57534e;
-  --brand-50: #fff7ed;
-  --brand-100: #ffedd5;
-  --brand-200: #fed7aa;
-  --brand-300: #fdba74;
-  --brand-400: #fb923c;
-  --brand-500: #f97316;
-  --brand-600: #ea580c;
-  --brand-700: #c2410c;
-  --brand-hover: #c2410c;
-  --on-brand: #ffffff;
-  --accent: #ec4899;
-  --on-accent: #ffffff;
-  --focus: #f97316;
-  --type-food: #ef4444;
-  --type-cafe: #f59e0b;
-  --type-activity: #8b5cf6;
-  --type-attraction: #06b6d4;
-  --type-rest: #22c55e;
-  --on-type: #ffffff;
-  --hero-gradient: none;
-  --shadow-rgb: 0 0 0;
-  --sh-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
-  --sh-pop: 0 4px 8px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.1);
-  --sh-btn: none;
-  --sh-btn-active: none;
-  --r-xs: 0.125rem;
-  --r-sm: 0.25rem;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-btn: 999px;
-  --r-chip: 999px;
-  --bw: 1px;
-  --fs-body: 1rem;
-  --lh-body: 1.5;
-}
-@layer base {
-  /* 새 베이스의 제목 규칙을 slice 1 동안 되돌린다 (body 규칙은 아래 기존 unlayered body 가 이긴다) */
-  h1,
-  h2,
-  h3 {
-    font-family: inherit;
-    font-weight: inherit;
-    text-wrap: revert;
-  }
-}
-/* LEGACY-COMPAT: remove in slice 3 -- end */
-
-/* ── 기존(legacy) 정의: slice 2~4 에서 새 토큰으로 이전하며 제거 ── */
+/* ---------- 6. legacy-aliases: 옛 변수 이름은 남기고 값은 새 토큰을 가리킨다 ----------
+   화면별 슬라이스에서 사용처를 새 토큰으로 옮기며 grep 으로 0건이 되면 항목을 지운다.
+   (--radius-xl 은 일부러 정의하지 않는다: Tailwind rounded-xl 기본값 12px 을 덮어쓰지 않도록) */
 :root {
-  --background: #faf9f7;
-  --foreground: #1c1917;
+  --background: var(--bg);
+  --foreground: var(--fg);
+  --surface-secondary: var(--bg);
+  --surface-elevated: var(--surface);
+  --surface-sunken: var(--surface-2);
+  --border-light: var(--border);
+  --border-default: var(--border);
+  --text-primary: var(--fg);
+  --text-secondary: var(--fg-muted);
+  --text-tertiary: var(--fg-muted); /* 옛 #a8a29e 는 대비 2.5:1 이라 의도적으로 진해진다 */
+  --divider: var(--border);
 
-  /* Brand palette */
-  --brand-50: #fff7ed;
-  --brand-100: #ffedd5;
-  --brand-200: #fed7aa;
-  --brand-300: #fdba74;
-  --brand-400: #fb923c;
-  --brand-500: #f97316;
-  --brand-600: #ea580c;
-  --brand-700: #c2410c;
+  /* accent-* (분홍) 은 brand 로, warm-* (노랑) 은 warning-bg / accent 로 통합 */
+  --accent-50: var(--brand-50);
+  --accent-100: var(--brand-100);
+  --accent-200: var(--brand-200);
+  --accent-300: var(--brand-300);
+  --accent-400: var(--brand-400);
+  --accent-500: var(--brand-500);
+  --accent-600: var(--brand-600);
+  --warm-50: var(--warning-bg);
+  --warm-100: var(--warning-bg);
+  --warm-200: var(--accent);
+  --warm-300: var(--accent);
+  --warm-400: var(--accent);
+  --warm-500: var(--accent);
 
-  --accent-50: #fdf2f8;
-  --accent-100: #fce7f3;
-  --accent-200: #fbcfe8;
-  --accent-300: #f9a8d4;
-  --accent-400: #f472b6;
-  --accent-500: #ec4899;
-  --accent-600: #db2777;
+  --shadow-card-hover: var(--sh-pop);
+  --shadow-brand: var(--sh-btn);
+  --shadow-brand-lg: var(--sh-pop);
 
-  --warm-50: #fefce8;
-  --warm-100: #fef9c3;
-  --warm-200: #fef08a;
-  --warm-300: #fde047;
-  --warm-400: #facc15;
-  --warm-500: #eab308;
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-pill: var(--r-pill);
 
-  --surface: #ffffff;
-  --surface-secondary: #faf9f7;
-  --border-light: #f5f0eb;
-  --border-default: #e7e0d8;
-  --text-primary: #1c1917;
-  --text-secondary: #57534e;
-  --text-tertiary: #a8a29e;
+  /* 그라데이션 폐기: 단색 */
+  --gradient-brand: var(--brand-600);
+  --gradient-brand-subtle: var(--brand-50);
 
-  /* Type colors */
-  --type-food: #ef4444;
-  --type-cafe: #f59e0b;
-  --type-activity: #8b5cf6;
-  --type-attraction: #06b6d4;
-  --type-rest: #22c55e;
-
-  /* ── Typography scale ── */
-  --font-size-display: clamp(2.5rem, 5vw + 1rem, 4.5rem);
-  --font-size-h1: clamp(2rem, 3.5vw + 0.5rem, 3rem);
-  --font-size-h2: clamp(1.5rem, 2.5vw, 2.25rem);
-  --font-size-label: 0.6875rem;
-  --letter-spacing-label: 0.12em;
-
-  /* ── Spacing rhythm ── */
+  --font-size-display: var(--text-display);
+  --font-size-h1: var(--text-h1);
+  --font-size-h2: var(--text-h2);
+  --font-size-label: 0.75rem;
+  --letter-spacing-label: 0.02em;
   --space-section: clamp(5rem, 8vw, 8rem);
   --space-section-inner: clamp(3rem, 5vw, 5rem);
-
-  /* ── Surfaces ── */
-  --surface-elevated: #ffffff;
-  --surface-sunken: #f7f6f3;
-
-  /* ── Shadows ── */
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
-  --shadow-card-hover:
-    0 4px 8px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.1);
-  --shadow-brand: 0 4px 24px rgba(249, 115, 22, 0.24);
-  --shadow-brand-lg: 0 8px 40px rgba(249, 115, 22, 0.32);
-
-  /* ── Border radii ── */
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
-  --radius-pill: 999px;
-
-  /* ── Gradients ── */
-  --gradient-brand: linear-gradient(135deg, #f97316 0%, #ec4899 100%);
-  --gradient-brand-subtle: linear-gradient(
-    135deg,
-    rgba(249, 115, 22, 0.08) 0%,
-    rgba(236, 72, 153, 0.06) 100%
-  );
-
-  /* ── Divider ── */
-  --divider: rgba(0, 0, 0, 0.06);
 }
 
 @theme inline {
@@ -562,13 +469,9 @@ html {
   overflow-y: scroll;
 }
 
+/* 색, 폰트, keep-all 은 @layer base 의 body 가 담당한다. 여기는 그 외 보조 속성만 둔다. */
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  word-break: keep-all;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -680,10 +583,10 @@ body {
   animation: slideInLeft 0.4s ease-out both;
 }
 
+/* 스켈레톤은 그라데이션 없이 단색 pulse */
 .animate-shimmer {
-  background: linear-gradient(90deg, #f5f0eb 25%, #faf9f7 50%, #f5f0eb 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
+  background: var(--border);
+  animation: pulse-soft 1.5s ease-in-out infinite;
 }
 
 .animate-pulse-soft {
@@ -724,36 +627,20 @@ body {
 }
 
 /* Gradient text */
+/* 3b(랜딩)에서 사용처를 제거할 때까지 그라데이션 없이 단색으로 */
 .text-gradient {
-  background: linear-gradient(135deg, #ea580c 0%, #ec4899 50%, #8b5cf6 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--brand-700);
 }
 
 /* Hero pattern background */
 .hero-pattern {
-  background-image:
-    radial-gradient(
-      circle at 20% 50%,
-      rgba(251, 146, 60, 0.08) 0%,
-      transparent 50%
-    ),
-    radial-gradient(
-      circle at 80% 50%,
-      rgba(244, 114, 182, 0.08) 0%,
-      transparent 50%
-    ),
-    radial-gradient(
-      circle at 50% 100%,
-      rgba(139, 92, 246, 0.06) 0%,
-      transparent 50%
-    );
+  background-image: none;
+  background-color: var(--brand-50);
 }
 
 /* Glass effect */
 .glass {
-  background: rgba(255, 255, 255, 0.95);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -784,15 +671,14 @@ select {
   font-size: var(--font-size-label);
   font-weight: 700;
   letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-  color: var(--brand-500);
+  color: var(--brand-700);
 }
 
 .app-card {
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  background: var(--surface);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-card);
   transition:
     box-shadow 0.2s ease,
     border-color 0.2s ease,
@@ -800,30 +686,28 @@ select {
 }
 
 .btn-brand {
-  background: var(--gradient-brand);
-  color: white;
-  font-weight: 600;
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-brand);
+  background: var(--brand-600);
+  color: var(--on-brand);
+  font-weight: var(--fw-btn);
+  border-radius: var(--r-btn);
+  box-shadow: var(--sh-btn);
   transition:
-    box-shadow 0.2s ease,
-    transform 0.15s ease,
-    opacity 0.15s ease;
+    background-color var(--dur-fast) var(--ease-inout),
+    transform var(--dur-fast) var(--ease-out);
 }
 .btn-brand:hover {
-  box-shadow: var(--shadow-brand-lg);
-  transform: translateY(-1px);
+  background: var(--brand-hover);
 }
 .btn-brand:active {
-  transform: translateY(0);
-  opacity: 0.92;
+  transform: translateY(1px) scale(0.985);
+  box-shadow: var(--sh-btn-active);
 }
 
 .bg-section-alt {
-  background: var(--surface-sunken);
+  background: var(--surface-2);
 }
 .bg-section-brand-tint {
-  background: var(--gradient-brand-subtle);
+  background: var(--brand-50);
 }
 .text-balance {
   text-wrap: balance;
@@ -837,11 +721,11 @@ select {
 }
 
 .timeline-line {
-  width: 1px;
-  background: linear-gradient(
+  width: 2px;
+  background: repeating-linear-gradient(
     to bottom,
-    var(--border-default) 0%,
-    transparent 100%
+    var(--brand-500) 0 4px,
+    transparent 4px 8px
   );
   flex: 1;
   min-height: 20px;
