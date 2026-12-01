@@ -60,6 +60,16 @@
   --map-water: #dbe8ec;
   --map-park: #e4ecd7;
   --map-road: #ffffff;
+  /* 지도 위 마커/경로: 네이버 지도 타일은 다크 모드에서도 밝아서 테마별 값을 두지 않는다 */
+  --map-pin-food: #a4531c;
+  --map-pin-cafe: #6f5a1a;
+  --map-pin-activity: #2b6a72;
+  --map-pin-attraction: #4863a6;
+  --map-pin-rest: #4a6d3a;
+  --map-pin-fg: #ffffff;
+  --map-ring: #ffffff;
+  --map-sel: #8f4650;
+  --map-route: #a85862;
   --hero-gradient: linear-gradient(165deg, #fbf0ee 0%, #fdf8f6 48%, #ffffff 100%);
 
   /* 그림자 색 (밀도 모드와 분리: 모양은 density, 색은 theme) */
@@ -871,18 +881,6 @@ body {
 }
 .stagger-children > *:nth-child(8) {
   animation-delay: 420ms;
-}
-
-/* Gradient text */
-/* 3b(랜딩)에서 사용처를 제거할 때까지 그라데이션 없이 단색으로 */
-.text-gradient {
-  color: var(--brand-700);
-}
-
-/* Hero pattern background */
-.hero-pattern {
-  background-image: none;
-  background-color: var(--brand-50);
 }
 
 /* Glass effect */
