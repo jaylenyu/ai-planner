@@ -3,18 +3,20 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
+import { Alert } from '@/components/ui/alert';
 import { adminApi } from '@/lib/api';
 import type { AdminPlanListResponse, AdminWorkspaceListResponse } from '@/lib/types';
 import { AdminPageHeader } from '../_components/AdminPageHeader';
 import { AdminSectionCard } from '../_components/AdminSectionCard';
+import { AdminTable } from '../_components/AdminTable';
 
 const PAGE_SIZE = 10;
 
 function BarChart({ value, max }: { value: number; max: number }) {
   const width = max === 0 ? 0 : Math.max(8, Math.round((value / max) * 100));
   return (
-    <div className="h-3 rounded-full bg-stone-100">
-      <div className="h-3 rounded-full bg-[var(--brand-500)]" style={{ width: `${width}%` }} />
+    <div className="h-2.5 rounded-sm bg-surface-2">
+      <div className="h-2.5 rounded-sm bg-chart-1" style={{ width: `${width}%` }} />
     </div>
   );
 }
@@ -50,11 +52,11 @@ function InfiniteScrollSentinel({
   return (
     <div ref={sentinelRef} className="flex justify-center py-3">
       {isFetchingNextPage ? (
-        <Loader2 className="h-4 w-4 animate-spin text-stone-400" />
+        <Loader2 aria-hidden="true" className="size-4 animate-spin text-fg-muted" />
       ) : hasNextPage ? (
-        <span className="text-xs text-stone-400">스크롤하면 더 불러옵니다</span>
+        <span className="text-caption text-fg-muted">스크롤하면 더 불러옵니다</span>
       ) : loadedCount > 0 ? (
-        <span className="text-xs text-stone-400">총 {total}개 모두 표시됨</span>
+        <span className="text-caption text-fg-muted">총 {total}개 모두 표시됨</span>
       ) : null}
     </div>
   );
@@ -111,27 +113,24 @@ export default function AdminPlansPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <>
       <AdminPageHeader
         breadcrumb="플랜"
         title="Plan / Workspace 모니터링"
         description="생성량 추이, 이상 생성 패턴, 워크스페이스 상태를 살핍니다."
       />
 
-      <AdminSectionCard
-        title="생성 추이"
-        description="일·주·월 단위 생성량을 상대 비교로 보여줍니다."
-      >
-        <div className="space-y-4">
+      <AdminSectionCard title="생성 추이" description="일·주·월 단위 생성량을 상대 비교로 보여줍니다.">
+        <div className="grid gap-3">
           {[
             ['일', overviewQuery.data?.timeline.daily ?? 0],
             ['주', overviewQuery.data?.timeline.weekly ?? 0],
             ['월', overviewQuery.data?.timeline.monthly ?? 0],
           ].map(([label, value]) => (
-            <div key={label as string} className="space-y-1">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium text-stone-700">{label}</span>
-                <span className="text-stone-500">{value as number}</span>
+            <div key={label as string} className="grid gap-1">
+              <div className="flex items-center justify-between text-cell">
+                <span className="font-bold">{label}</span>
+                <span className="tnum text-fg-muted">{value as number}</span>
               </div>
               <BarChart value={value as number} max={max} />
             </div>
@@ -139,22 +138,18 @@ export default function AdminPlansPage() {
         </div>
       </AdminSectionCard>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <AdminSectionCard
-          title="이상 탐지"
-          description="24시간 내 대량 생성 사용자를 경고 리스트로 분리합니다."
-        >
+      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+        <AdminSectionCard title="이상 탐지" description="24시간 내 대량 생성 사용자를 경고 리스트로 분리합니다.">
           {overviewQuery.data?.suspiciousUsers.length ? (
-            <div className="space-y-3">
+            <div className="grid gap-2">
               {overviewQuery.data.suspiciousUsers.map((item) => (
-                <div key={item.userId} className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
-                  <p className="font-semibold text-amber-900">{item.user.email}</p>
-                  <p className="mt-1 text-amber-800">24h 생성 수 {item.count}</p>
-                </div>
+                <Alert key={item.userId} variant="warn" title={item.user.email}>
+                  24h 생성 수 <span className="tnum">{item.count}</span>
+                </Alert>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-stone-500">최근 24시간 기준 경고 대상이 없습니다.</p>
+            <p className="text-cell text-fg-muted">최근 24시간 기준 경고 대상이 없습니다.</p>
           )}
         </AdminSectionCard>
 
@@ -162,16 +157,17 @@ export default function AdminPlansPage() {
           title={`워크스페이스 목록 (${workspacesTotal}개)`}
           description="워크스페이스의 소유자와 멤버 수를 보여줍니다."
         >
-          <div className="space-y-3">
-            {workspaces.map((workspace) => (
-              <div key={workspace.id} className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm">
-                <p className="font-semibold text-stone-900">{workspace.name}</p>
-                <p className="mt-1 text-stone-600">
-                  소유자 {workspace.owner.email} · 멤버 {workspace._count.members}명 · 플랜 {workspace._count.plans}개
-                </p>
-              </div>
-            ))}
-          </div>
+          <AdminTable
+            rows={workspaces}
+            rowKey={(w) => w.id}
+            empty="워크스페이스가 없습니다."
+            columns={[
+              { header: '이름', className: 'font-bold break-words', cell: (w) => w.name },
+              { header: '소유자', className: 'break-all text-fg-muted', cell: (w) => w.owner.email },
+              { header: '멤버', align: 'right', cell: (w) => `${w._count.members}명` },
+              { header: '플랜', align: 'right', cell: (w) => `${w._count.plans}개` },
+            ]}
+          />
           <InfiniteScrollSentinel
             hasNextPage={workspacesQuery.hasNextPage}
             isFetchingNextPage={workspacesQuery.isFetchingNextPage}
@@ -186,16 +182,20 @@ export default function AdminPlansPage() {
         title={`Plan 목록 (${plansTotal}개)`}
         description="최근 생성된 플랜과 공유 여부를 확인합니다."
       >
-        <div className="space-y-3">
-          {plans.map((plan) => (
-            <div key={plan.id} className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm">
-              <p className="font-semibold text-stone-900">{plan.summary ?? plan.rawInput}</p>
-              <p className="mt-1 text-stone-600">
-                {plan.workspace ? `${plan.workspace.name} 공유` : '개인'} · {plan.user.email}
-              </p>
-            </div>
-          ))}
-        </div>
+        <AdminTable
+          rows={plans}
+          rowKey={(plan) => plan.id}
+          empty="플랜이 없습니다."
+          columns={[
+            { header: '요약', className: 'py-2 font-bold break-words', cell: (plan) => plan.summary ?? plan.rawInput },
+            {
+              header: '구분',
+              className: 'whitespace-nowrap text-fg-muted',
+              cell: (plan) => (plan.workspace ? `${plan.workspace.name} 공유` : '개인'),
+            },
+            { header: '사용자', className: 'break-all text-fg-muted', cell: (plan) => plan.user.email },
+          ]}
+        />
         <InfiniteScrollSentinel
           hasNextPage={plansQuery.hasNextPage}
           isFetchingNextPage={plansQuery.isFetchingNextPage}
@@ -204,6 +204,6 @@ export default function AdminPlansPage() {
           onLoadMore={loadMorePlans}
         />
       </AdminSectionCard>
-    </div>
+    </>
   );
 }

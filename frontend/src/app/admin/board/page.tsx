@@ -1,10 +1,12 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { KpiCard } from '@/components/ui/kpi-card';
 import { adminApi } from '@/lib/api';
 import { AdminPageHeader } from '../_components/AdminPageHeader';
-import { KpiCard } from '../_components/KpiCard';
 import { AdminSectionCard } from '../_components/AdminSectionCard';
+import { AdminTable } from '../_components/AdminTable';
+import { PaymentBadge } from '../_components/StatusBadges';
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat('ko-KR').format(Math.round(value));
@@ -23,7 +25,7 @@ export default function AdminBoardPage() {
   const data = summaryQuery.data;
 
   return (
-    <div className="space-y-6">
+    <>
       <AdminPageHeader
         breadcrumb="보드"
         title="운영 대시보드"
@@ -31,10 +33,10 @@ export default function AdminBoardPage() {
       />
 
       {summaryQuery.isLoading ? (
-        <p className="text-sm text-stone-500">관리 지표를 불러오는 중...</p>
+        <p role="status" className="text-cell text-fg-muted">관리 지표를 불러오는 중...</p>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard label="전체 가입자" value={formatNumber(data?.kpis.totalUsers ?? 0)} />
         <KpiCard label="활성 구독자" value={formatNumber(data?.kpis.activeSubscriptions ?? 0)} />
         <KpiCard label="MRR" value={`₩${formatNumber(data?.kpis.mrr ?? 0)}`} />
@@ -43,47 +45,47 @@ export default function AdminBoardPage() {
         <KpiCard label="Sentry unresolved" value={formatNumber(data?.kpis.unresolvedSentryCount ?? 0)} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-        <AdminSectionCard
-          title="최근 결제 실패"
-          description="실패한 최근 결제를 빠르게 확인합니다."
-        >
-          <div className="space-y-3">
-            {(data?.recentFailures ?? []).slice(0, 5).map((payment) => (
-              <div key={payment.id} className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-semibold text-stone-900">{payment.user.email}</p>
-                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600">
-                    {payment.status}
-                  </span>
-                </div>
-                <p className="mt-1 text-stone-600">Order {payment.orderId} · ₩{formatWon(payment.amount)}</p>
-                <p className="mt-1 text-xs text-stone-500">{payment.failReason ?? '사유 없음'}</p>
-              </div>
-            ))}
-          </div>
+      <div className="grid min-w-0 gap-5 xl:grid-cols-[1.1fr_0.9fr]">
+        <AdminSectionCard title="최근 결제 실패" description="실패한 최근 결제를 빠르게 확인합니다.">
+          <AdminTable
+            rows={(data?.recentFailures ?? []).slice(0, 5)}
+            rowKey={(p) => p.id}
+            empty="최근 결제 실패가 없습니다."
+            columns={[
+              {
+                header: '사용자',
+                cell: (p) => (
+                  <div className="min-w-0">
+                    <p className="font-bold break-all">{p.user.email}</p>
+                    <p className="text-label text-fg-muted">{p.failReason ?? '사유 없음'}</p>
+                  </div>
+                ),
+              },
+              { header: '주문', cell: (p) => <span className="break-all">{p.orderId}</span> },
+              { header: '금액', align: 'right', cell: (p) => `₩${formatWon(p.amount)}` },
+              { header: '상태', cell: (p) => <PaymentBadge status={p.status} /> },
+            ]}
+          />
         </AdminSectionCard>
 
-        <AdminSectionCard
-          title="최근 가입자"
-          description="신규 유입과 최근 접속 상태를 봅니다."
-        >
-          <div className="space-y-3">
-            {(data?.recentUsers ?? []).slice(0, 5).map((user) => (
-              <div key={user.id} className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-semibold text-stone-900">{user.email}</p>
-                  <span className="text-xs text-stone-500">{user.role}</span>
-                </div>
-                <p className="mt-1 text-xs text-stone-500">
-                  가입일 {new Date(user.createdAt).toLocaleDateString('ko-KR')}
-                  {user.lastLoginAt ? ` · 최근 접속 ${new Date(user.lastLoginAt).toLocaleDateString('ko-KR')}` : ''}
-                </p>
-              </div>
-            ))}
-          </div>
+        <AdminSectionCard title="최근 가입자" description="신규 유입과 최근 접속 상태를 봅니다.">
+          <AdminTable
+            rows={(data?.recentUsers ?? []).slice(0, 5)}
+            rowKey={(u) => u.id}
+            empty="최근 가입자가 없습니다."
+            columns={[
+              { header: '이메일', cell: (u) => <span className="font-bold break-all">{u.email}</span> },
+              { header: '역할', cell: (u) => <span className="text-fg-muted">{u.role}</span> },
+              { header: '가입일', align: 'right', cell: (u) => new Date(u.createdAt).toLocaleDateString('ko-KR') },
+              {
+                header: '최근 접속',
+                align: 'right',
+                cell: (u) => (u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString('ko-KR') : '-'),
+              },
+            ]}
+          />
         </AdminSectionCard>
       </div>
-    </div>
+    </>
   );
 }

@@ -9,15 +9,18 @@ import type {
 } from '@tanstack/react-table';
 import { useMutation, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { ArrowRight, Loader2 } from 'lucide-react';
-import { AppCard } from '@/components/custom/app-card';
+import { ArrowRight, Check, Clock, Loader2, Lock } from 'lucide-react';
 import { DataTable } from '@/components/custom/data-table';
-import { PrimaryButton } from '@/components/custom/primary-button';
+import { Badge, Chip } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input, Select } from '@/components/ui/field';
 import { adminApi } from '@/lib/api';
 import type { AdminUserListResponse } from '@/lib/types';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useAdminSession } from '../_components/AdminSessionContext';
 import { AdminPageHeader } from '../_components/AdminPageHeader';
+import { SubscriptionBadge } from '../_components/StatusBadges';
 
 const PAGE_SIZE = 10;
 type ProviderFilter = 'google' | 'kakao' | 'naver' | 'local' | '';
@@ -131,15 +134,16 @@ export default function AdminUsersPage() {
         header: '이메일',
         enableHiding: false,
         cell: ({ row }) => (
-          <div className="font-semibold text-stone-900">
+          <div className="min-w-0">
             <Link
               href={`/admin/users/${row.original.id}`}
-              className="inline-flex items-center gap-1 text-orange-600"
+              className="inline-flex items-center gap-1 font-bold text-brand-700 hover:underline"
             >
               {row.original.email}
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight aria-hidden="true" className="size-3.5" />
             </Link>
-            <p className="text-xs font-normal text-stone-500">{row.original.id}</p>
+            <p className="max-w-56 truncate text-label text-fg-muted" title={row.original.id}>{row.original.id}</p>
+            <UserTags user={row.original} />
           </div>
         ),
       },
@@ -148,7 +152,7 @@ export default function AdminUsersPage() {
         id: 'createdAt',
         header: '가입일',
         cell: ({ row }) => (
-          <span className="text-stone-600">
+          <span className="text-fg-muted">
             {new Date(row.original.createdAt).toLocaleDateString('ko-KR')}
           </span>
         ),
@@ -165,7 +169,7 @@ export default function AdminUsersPage() {
         id: 'provider',
         header: 'provider',
         cell: ({ row }) => (
-          <span className="text-stone-600">
+          <span className="text-fg-muted">
             {row.original.googleId
               ? 'Google'
               : row.original.kakaoId
@@ -181,15 +185,7 @@ export default function AdminUsersPage() {
         id: 'emailVerified',
         header: '인증',
         cell: ({ row }) => (
-          <span
-            className={`rounded-full px-2 py-1 text-xs font-semibold ${
-              row.original.emailVerified
-                ? 'bg-green-50 text-green-700'
-                : 'bg-amber-50 text-amber-700'
-            }`}
-          >
-            {row.original.emailVerified ? 'verified' : 'pending'}
-          </span>
+          <VerifiedBadge verified={row.original.emailVerified} />
         ),
       },
       {
@@ -197,9 +193,11 @@ export default function AdminUsersPage() {
         id: 'subscription',
         header: '구독',
         cell: ({ row }) => (
-          <span className="text-stone-600">
-            {row.original.subscription?.status ?? '-'}
-          </span>
+          row.original.subscription ? (
+            <SubscriptionBadge status={row.original.subscription.status} />
+          ) : (
+            <span className="text-fg-muted">-</span>
+          )
         ),
       },
       {
@@ -208,7 +206,7 @@ export default function AdminUsersPage() {
         id: 'lastLoginAt',
         header: '최근 접속',
         cell: ({ row }) => (
-          <span className="text-stone-600">
+          <span className="text-fg-muted">
             {row.original.lastLoginAt
               ? new Date(row.original.lastLoginAt).toLocaleDateString('ko-KR')
               : '-'}
@@ -224,15 +222,15 @@ export default function AdminUsersPage() {
           const user = row.original;
 
           return (
-            <div className="flex gap-2">
-              <PrimaryButton asChild variant="outline" size="sm">
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="ghost" size="sm">
                 <Link href={`/admin/users/${user.id}`}>상세</Link>
-              </PrimaryButton>
+              </Button>
               {!isReadOnlyAdmin && (
                 <>
-                  <PrimaryButton
+                  <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     disabled={!canMutate || roleMutation.isPending}
                     title={mutationDisabledReason}
@@ -244,10 +242,10 @@ export default function AdminUsersPage() {
                     }
                   >
                     {user.role === 'ADMIN' ? 'USER로 변경' : 'ADMIN으로 변경'}
-                  </PrimaryButton>
-                  <PrimaryButton
+                  </Button>
+                  <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     disabled={!canMutate || suspendMutation.isPending}
                     title={mutationDisabledReason}
@@ -259,7 +257,7 @@ export default function AdminUsersPage() {
                     }
                   >
                     {user.isSuspended ? '정지 해제' : '정지'}
-                  </PrimaryButton>
+                  </Button>
                 </>
               )}
             </div>
@@ -283,7 +281,7 @@ export default function AdminUsersPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="grid min-w-0 gap-5">
       <AdminPageHeader
         breadcrumb="사용자"
         title="사용자 관리"
@@ -294,98 +292,97 @@ export default function AdminUsersPage() {
         }
       />
 
-      <AppCard padding="lg" className="space-y-4">
-        <div className="grid gap-3 md:grid-cols-4">
-          <input
+      {isReadOnlyAdmin ? (
+        <p className="flex items-center gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-cell text-fg-muted">
+          <Lock aria-hidden="true" className="size-4 shrink-0" />
+          읽기 전용 관리자 계정입니다.
+        </p>
+      ) : null}
+
+      <Card className="grid gap-4">
+        <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_1fr_1fr_auto]">
+          <Input
             value={searchInput}
             onChange={(e) => {
               setSearchInput(e.target.value);
             }}
+            aria-label="이메일 또는 ID 검색"
             placeholder="이메일 또는 ID 검색"
-            className="rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-orange-300"
           />
-          <select
+          <Select
             value={provider}
             onChange={(e) => {
               setProvider(e.target.value as ProviderFilter);
             }}
-            className="rounded-2xl border border-stone-200 px-4 py-3 text-sm"
+            aria-label="provider 필터"
           >
             <option value="">provider 전체</option>
             <option value="local">Local</option>
             <option value="google">Google</option>
             <option value="kakao">Kakao</option>
             <option value="naver">Naver</option>
-          </select>
-          <select
+          </Select>
+          <Select
             value={emailVerified}
             onChange={(e) => {
               setEmailVerified(e.target.value as EmailVerifiedFilter);
             }}
-            className="rounded-2xl border border-stone-200 px-4 py-3 text-sm"
+            aria-label="이메일 인증 필터"
           >
             <option value="all">인증 전체</option>
             <option value="true">인증됨</option>
             <option value="false">미인증</option>
-          </select>
-          <div className="flex items-center gap-2">
-            <PrimaryButton
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSearchInput('');
-                setProvider('');
-                setEmailVerified('all');
-              }}
-            >
-              필터 초기화
-            </PrimaryButton>
-          </div>
+          </Select>
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            onClick={() => {
+              setSearchInput('');
+              setProvider('');
+              setEmailVerified('all');
+            }}
+          >
+            필터 초기화
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-400">
-            컬럼 표시
-          </p>
+          <p className="text-label font-bold text-fg-muted">컬럼 표시</p>
           {visibleDesktopColumns.map((column) => {
             const id = column.id as keyof typeof desktopColumnLabels;
             const visible = columnVisibility[id] !== false;
 
             return (
-              <button
+              <Chip
                 key={id}
-                type="button"
+                pressed={visible}
+                className="min-h-(--ctl-sm)"
                 onClick={() =>
                   setColumnVisibility((prev) => ({
                     ...prev,
                     [id]: prev[id] === false,
                   }))
                 }
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  visible
-                    ? 'border-orange-200 bg-orange-50 text-orange-700'
-                    : 'border-stone-200 bg-white text-stone-500'
-                }`}
               >
                 {desktopColumnLabels[id]}
-              </button>
+              </Chip>
             );
           })}
         </div>
-      </AppCard>
+      </Card>
 
       {usersQuery.isLoading ? (
-        <p className="text-sm text-stone-500">사용자 목록을 불러오는 중...</p>
+        <p role="status" className="text-cell text-fg-muted">사용자 목록을 불러오는 중...</p>
       ) : null}
 
-      <AppCard padding="lg" className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-stone-900">사용자 목록</h2>
-          <div className="text-right text-sm text-stone-500">
-            <p>
+      <Card className="grid min-w-0 gap-4">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-[1rem] font-extrabold">사용자 목록</h2>
+          <div className="text-right text-cell text-fg-muted">
+            <p className="tnum">
               {loadedCount} / {total}명
             </p>
-            <p className="text-xs">
+            <p className="text-label">
               정렬: {sorting[0] ? `${desktopColumnLabels[sorting[0].id] ?? sorting[0].id} ${sorting[0].desc ? '내림차순' : '오름차순'}` : '없음'}
             </p>
           </div>
@@ -402,63 +399,93 @@ export default function AdminUsersPage() {
           onColumnVisibilityChange={setColumnVisibility}
         />
 
-        <div className="space-y-3 lg:hidden">
+        <ul className="grid gap-3 lg:hidden">
           {items.map((user) => (
-            <AppCard key={user.id} padding="md" className="space-y-3">
+            <li key={user.id} className="grid gap-3 rounded-lg border-(length:--bw) border-border p-3">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold text-stone-900">{user.email}</p>
-                  <p className="text-xs text-stone-500">{user.id}</p>
+                <div className="min-w-0">
+                  <Link
+                    href={`/admin/users/${user.id}`}
+                    className="block font-bold break-all text-brand-700 hover:underline"
+                  >
+                    {user.email}
+                  </Link>
+                  <p className="truncate text-label text-fg-muted" title={user.id}>{user.id}</p>
+                  <UserTags user={user} />
                 </div>
-                <span className="text-xs font-semibold text-stone-500">{providerLabel[user.googleId ? 'google' : user.kakaoId ? 'kakao' : user.naverId ? 'naver' : 'local']}</span>
+                <Badge variant="outline">{providerLabel[user.googleId ? 'google' : user.kakaoId ? 'kakao' : user.naverId ? 'naver' : 'local']}</Badge>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-sm text-stone-600">
-                <div>구독: {user.subscription?.status ?? '-'}</div>
-                <div>가입일: {new Date(user.createdAt).toLocaleDateString('ko-KR')}</div>
-                <div>인증: {user.emailVerified ? 'verified' : 'pending'}</div>
-                <div>접속: {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ko-KR') : '-'}</div>
-              </div>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-cell">
+                <div>
+                  <dt className="text-label text-fg-muted">구독</dt>
+                  <dd>{user.subscription ? <SubscriptionBadge status={user.subscription.status} /> : '-'}</dd>
+                </div>
+                <div>
+                  <dt className="text-label text-fg-muted">인증</dt>
+                  <dd><VerifiedBadge verified={user.emailVerified} /></dd>
+                </div>
+                <div>
+                  <dt className="text-label text-fg-muted">가입일</dt>
+                  <dd className="tnum">{new Date(user.createdAt).toLocaleDateString('ko-KR')}</dd>
+                </div>
+                <div>
+                  <dt className="text-label text-fg-muted">최근 접속</dt>
+                  <dd className="tnum">{user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ko-KR') : '-'}</dd>
+                </div>
+              </dl>
               <div className="flex flex-wrap gap-2">
-                <PrimaryButton asChild variant="outline" size="sm">
+                <Button asChild variant="ghost" size="sm">
                   <Link href={`/admin/users/${user.id}`}>상세</Link>
-                </PrimaryButton>
+                </Button>
                 {!isReadOnlyAdmin && (
                   <>
-                    <PrimaryButton
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled
-                      title={mutationDisabledReason}
-                    >
+                    <Button type="button" variant="ghost" size="sm" disabled title={mutationDisabledReason}>
                       역할 변경
-                    </PrimaryButton>
-                    <PrimaryButton
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled
-                      title={mutationDisabledReason}
-                    >
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" disabled title={mutationDisabledReason}>
                       정지
-                    </PrimaryButton>
+                    </Button>
                   </>
                 )}
               </div>
-            </AppCard>
+              {mutationDisabledReason ? (
+                <p className="flex items-center gap-1.5 text-label text-fg-muted">
+                  <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+                  {mutationDisabledReason}
+                </p>
+              ) : null}
+            </li>
           ))}
-        </div>
+        </ul>
 
-        <div ref={sentinelRef} className="flex justify-center py-4">
+        <div ref={sentinelRef} className="flex justify-center py-3">
           {usersQuery.isFetchingNextPage ? (
-            <Loader2 className="h-5 w-5 animate-spin text-stone-400" />
+            <Loader2 aria-hidden="true" className="size-5 animate-spin text-fg-muted" />
           ) : usersQuery.hasNextPage ? (
-            <span className="text-xs text-stone-400">스크롤하면 더 불러옵니다</span>
+            <span className="text-caption text-fg-muted">스크롤하면 더 불러옵니다</span>
           ) : loadedCount > 0 ? (
-            <span className="text-xs text-stone-400">모든 사용자를 불러왔습니다 ({total}명)</span>
+            <span className="text-caption text-fg-muted">모든 사용자를 불러왔습니다 ({total}명)</span>
           ) : null}
         </div>
-      </AppCard>
+      </Card>
     </div>
+  );
+}
+
+function VerifiedBadge({ verified }: { verified: boolean }) {
+  return verified ? (
+    <Badge variant="ok" icon={Check}>verified</Badge>
+  ) : (
+    <Badge variant="warn" icon={Clock}>pending</Badge>
+  );
+}
+
+function UserTags({ user }: { user: AdminUserRow }) {
+  if (user.role !== 'ADMIN' && !user.isSuspended) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {user.role === 'ADMIN' ? <Badge variant="outline" className="min-h-5 text-label">ADMIN</Badge> : null}
+      {user.isSuspended ? <Badge variant="bad" icon={Lock} className="min-h-5">정지됨</Badge> : null}
+    </span>
   );
 }
