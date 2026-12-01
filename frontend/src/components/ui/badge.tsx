@@ -41,7 +41,7 @@ function Badge({ className, variant, icon: Icon, children, ...props }: BadgeProp
   );
 }
 
-const typeColor: Record<PlanItemType, string> = {
+export const typeColor: Record<PlanItemType, string> = {
   food: '[--c:var(--type-food)]',
   cafe: '[--c:var(--type-cafe)]',
   activity: '[--c:var(--type-activity)]',

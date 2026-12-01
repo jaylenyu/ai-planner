@@ -1,51 +1,35 @@
 'use client';
 
-function SkeletonBar({ className = '' }: { className?: string }) {
-  return (
-    <div
-      className={`animate-pulse rounded-md ${className}`}
-      style={{ background: 'var(--border-light)' }}
-    />
-  );
-}
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 
+/** 결과 화면과 같은 배치(목록 + 오른쪽 요약)의 스켈레톤. 스크린리더에는 숨기고 상위 영역이 aria-busy 로 알린다. */
 export function ScheduleSkeleton() {
   return (
-    <div className="flex flex-col gap-5 animate-fade-in">
-      {/* Summary skeleton */}
-      <div
-        className="rounded-[var(--radius-lg)] p-5"
-        style={{ background: 'var(--surface-sunken)' }}
-      >
-        <SkeletonBar className="h-4 w-3/4 mb-3" />
-        <div className="flex items-center gap-2">
-          <SkeletonBar className="h-6 w-24 rounded-full" />
-          <SkeletonBar className="h-6 w-20 rounded-full" />
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <Card className="lg:col-start-2">
+        <Skeleton className="mb-3 h-4 w-11/12" />
+        <Skeleton className="mb-4 h-4 w-2/3" />
+        <div className="flex gap-2">
+          <Skeleton className="h-6 w-24 rounded-pill" />
+          <Skeleton className="h-6 w-20 rounded-pill" />
         </div>
-      </div>
-
-      {/* Timeline items skeleton */}
-      <ol className="flex flex-col gap-3">
+      </Card>
+      <div className="grid gap-3 lg:col-start-1 lg:row-start-1">
         {[1, 2, 3].map((i) => (
-          <li key={i} className="flex flex-col">
-            <div
-              className="rounded-[var(--radius-lg)] p-4 border"
-              style={{ borderColor: 'var(--border-light)' }}
-            >
-              <div className="flex items-center gap-2 mb-3">
-                <SkeletonBar className="h-6 w-6 rounded-full" />
-                <SkeletonBar className="h-5 w-12 rounded-full" />
+          <div key={i} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-3">
+            <Skeleton className="mt-4 h-5 w-12" />
+            <Card>
+              <div className="mb-3 flex items-center gap-2">
+                <Skeleton className="size-6 rounded-full" />
+                <Skeleton className="h-6 w-16 rounded-pill" />
               </div>
-              <SkeletonBar className="h-4 w-2/3 mb-2" />
-              <SkeletonBar className="h-3 w-1/2 mb-1" />
-              <SkeletonBar className="h-3 w-3/4" />
-            </div>
-            {i < 3 && (
-              <div className="h-4 w-0.5 bg-gradient-to-b from-stone-200 to-transparent mx-auto my-1" />
-            )}
-          </li>
+              <Skeleton className="mb-2 h-5 w-2/3" />
+              <Skeleton className="h-3 w-1/2" />
+            </Card>
+          </div>
         ))}
-      </ol>
+      </div>
     </div>
   );
 }

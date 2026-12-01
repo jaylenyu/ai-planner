@@ -1,279 +1,122 @@
 "use client";
 
-import Image from "next/image";
-import { AppCard } from "../custom/app-card";
-import { PlanItem, TYPE_ICONS, TYPE_LABELS } from "../../lib/types";
-import { ArrowRight, Clock3 } from "lucide-react";
+import { Clock3, ExternalLink, MapPin } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Timeline, TimelineHop, TimelineStop } from "@/components/ui/timeline";
+import type { PlanItemType } from "@/components/ui/type-icon";
+import type { PlanItem } from "../../lib/types";
 
 interface ScheduleListProps {
   items: PlanItem[];
-  summary: string;
-  totalDurationMin: number;
+  selectedOrder?: number | null;
+  /** 카드를 누르면 지도와 같은 선택 상태를 바꾼다. */
+  onSelect?: (order: number | null) => void;
   onOpenPlace?: (item: PlanItem) => void;
 }
 
-const TYPE_COLORS: Record<
-  string,
-  { text: string; dot: string; badge: string }
-> = {
-  food: {
-    text: "text-red-600",
-    dot: "bg-red-500",
-    badge: "bg-red-50 border-red-100 text-red-600",
-  },
-  cafe: {
-    text: "text-amber-600",
-    dot: "bg-amber-500",
-    badge: "bg-amber-50 border-amber-100 text-amber-600",
-  },
-  activity: {
-    text: "text-violet-600",
-    dot: "bg-violet-500",
-    badge: "bg-violet-50 border-violet-100 text-violet-600",
-  },
-  attraction: {
-    text: "text-cyan-600",
-    dot: "bg-cyan-500",
-    badge: "bg-cyan-50 border-cyan-100 text-cyan-600",
-  },
-  rest: {
-    text: "text-emerald-600",
-    dot: "bg-emerald-500",
-    badge: "bg-emerald-50 border-emerald-100 text-emerald-600",
-  },
+const SOURCE_LABEL: Record<NonNullable<PlanItem["source"]>, string> = {
+  naver: "네이버",
+  kakao: "카카오",
+  ai: "AI",
 };
 
-const DEFAULT_COLOR = {
-  text: "text-stone-600",
-  dot: "bg-stone-400",
-  badge: "bg-stone-50 border-stone-100 text-stone-600",
-};
+const RANGE = /^\s*(\d{1,2}:\d{2})\s*[-~–]\s*(\d{1,2}:\d{2})\s*$/;
+
+/** "13:00 - 14:20" 이면 시작/끝으로 나눈다. 다른 형식이면 문자열 그대로 둔다. */
+function renderTime(time: string) {
+  const m = RANGE.exec(time);
+  if (!m) return time;
+  return (
+    <>
+      {m[1]}
+      <span className="block text-caption font-semibold text-fg-muted">~{m[2]}</span>
+    </>
+  );
+}
 
 function formatDistanceKm(distanceKm: number): string {
   return `${distanceKm.toFixed(1)}km`;
 }
 
-export function ScheduleList({
-  items,
+export function PlanSummaryCard({
   summary,
   totalDurationMin,
-  onOpenPlace,
-}: ScheduleListProps) {
+  count,
+  className,
+}: {
+  summary: string;
+  totalDurationMin: number;
+  count: number;
+  className?: string;
+}) {
   const hours = Math.floor(totalDurationMin / 60);
   const minutes = totalDurationMin % 60;
-
   return (
-    <div className="flex flex-col gap-5 animate-fade-in">
-      {/* Summary card */}
-      <AppCard variant="brand-tint" padding="md">
-        <p
-          className="text-sm font-semibold leading-relaxed"
-          style={{ color: "var(--text-primary)" }}
-        >
-          {summary}
-        </p>
-        <div className="flex items-center gap-2 mt-3 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-white/80 px-3 py-1 text-xs font-medium text-orange-600">
-            <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />총{" "}
-            {hours > 0 ? `${hours}시간 ` : ""}
-            {minutes > 0 ? `${minutes}분` : ""}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-white/80 px-3 py-1 text-xs font-medium text-violet-600">
-            <span className="text-sm" aria-hidden="true">
-              📍
-            </span>
-            {items.length}개 장소
-          </span>
-        </div>
-      </AppCard>
+    <Card className={className}>
+      <p className="text-[1.0625rem] leading-relaxed font-extrabold text-balance">{summary}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Badge variant="neutral" icon={Clock3}>
+          총 {hours > 0 ? `${hours}시간 ` : ""}
+          {minutes > 0 ? `${minutes}분` : ""}
+        </Badge>
+        <Badge variant="neutral" icon={MapPin}>
+          {count}개 장소
+        </Badge>
+      </div>
+    </Card>
+  );
+}
 
-      {/* Timeline - Mobile Layout (sm 미만) */}
-      <ol className="flex sm:hidden flex-col gap-3 stagger-children">
-        {items.map((item, idx) => {
-          const color = TYPE_COLORS[item.type] ?? DEFAULT_COLOR;
-          return (
-            <li key={item.order} className="flex flex-col">
-              {/* Place info card */}
-              <div className="flex-1 app-card p-4 relative hover:shadow-[var(--shadow-card-hover)] hover:-translate-y-0.5">
-                <div
-                  className={`absolute left-0 top-0 bottom-0 w-1 ${color.dot}`}
-                  style={{
-                    borderRadius: "var(--radius-lg) 0 0 var(--radius-lg)",
-                  }}
-                  aria-hidden="true"
-                />
-                <div className="pl-3">
-                  {/* Row 1: Number, Icon, Type Badge */}
-                  <div className="flex items-center gap-2 mb-2">
-                    <div
-                      className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full ${color.dot} text-xs font-bold text-white ring-1 ring-white`}
-                      aria-hidden="true"
-                    >
-                      {item.order}
-                    </div>
-                    <span className="text-lg" aria-hidden="true">
-                      {TYPE_ICONS[item.type] ?? "📍"}
-                    </span>
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-xs font-medium ${color.badge}`}
-                    >
-                      {TYPE_LABELS[item.type] ?? item.type}
-                    </span>
-                  </div>
-
-                  {/* Row 2: Place Name */}
-                  <h3
-                    className="font-semibold text-sm mb-2"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    {item.name}
-                  </h3>
-
-                  {/* Row 3: Map Button */}
-                  {onOpenPlace && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenPlace(item)}
-                      className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-[#03C75A]/30 bg-white px-3 py-1 min-h-[36px] text-xs font-medium text-[#03C75A] transition-colors active:border-[#03C75A]/60 sm:min-h-0 sm:py-1 sm:hover:border-[#03C75A]/60"
-                    >
-                      <Image
-                        src="https://ssl.pstatic.net/static/maps/assets/icons/favicon.ico"
-                        alt="Naver"
-                        width={12}
-                        height={12}
-                        className="rounded-[2px]"
-                        unoptimized
-                      />
-                      지도 보기
-                    </button>
-                  )}
-
-                  {/* Row 4: Time, Address, Distance */}
-                  <div className="flex flex-col gap-1">
-                    <p className={`text-xs font-medium ${color.text}`}>
-                      {item.time}
-                    </p>
-                    <p
-                      className="text-xs"
-                      style={{ color: "var(--text-tertiary)" }}
-                    >
-                      {item.address}
-                    </p>
-                    {item.distanceFromPrev !== undefined &&
-                      item.distanceFromPrev > 0 && (
-                        <p
-                          className="text-xs flex items-center gap-1"
-                          style={{ color: "var(--text-tertiary)" }}
-                        >
-                          <ArrowRight
-                            className="h-2.5 w-2.5"
-                            aria-hidden="true"
-                          />
-                          이전 장소에서{" "}
-                          {formatDistanceKm(item.distanceFromPrev)}
-                        </p>
-                      )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Timeline line */}
-              {idx < items.length - 1 && (
-                <div className="h-4 w-0.5 bg-gradient-to-b from-stone-300 to-transparent mx-auto my-1" />
-              )}
-            </li>
+export function ScheduleList({ items, selectedOrder, onSelect, onOpenPlace }: ScheduleListProps) {
+  return (
+    <Timeline aria-label="일정 목록" className="min-w-0">
+      {items.flatMap((item, idx) => {
+        const rows = [];
+        if (idx > 0 && item.distanceFromPrev !== undefined && item.distanceFromPrev > 0) {
+          rows.push(
+            <TimelineHop key={`hop-${item.order}`}>이전 장소에서 {formatDistanceKm(item.distanceFromPrev)}</TimelineHop>,
           );
-        })}
-      </ol>
-
-      {/* Timeline - Desktop Layout (sm 이상) */}
-      <ol className="hidden sm:flex sm:flex-col sm:gap-0 stagger-children">
-        {items.map((item, idx) => {
-          const color = TYPE_COLORS[item.type] ?? DEFAULT_COLOR;
-          return (
-            <li key={item.order} className="flex gap-4">
-              {/* Timeline column */}
-              <div className="flex flex-col items-center">
-                <div
-                  className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${color.dot} text-sm font-bold text-white ring-2 ring-white shadow-sm`}
-                  aria-hidden="true"
-                >
-                  {item.order}
-                </div>
-                {idx < items.length - 1 && <div className="timeline-line" />}
-              </div>
-
-              {/* Place info card — white with left accent bar */}
-              <div className="flex-1 border-[1px] rounded-[5px] border-zinc-100 p-4 mb-3 relative overflow-visible hover:shadow-sm hover:-translate-y-0.5 transition-all">
-                <div
-                  className={`absolute left-0 top-0 bottom-0 w-1 ${color.dot}`}
-                  style={{
-                    borderRadius: "var(--radius-lg) 0 0 var(--radius-lg)",
-                  }}
-                  aria-hidden="true"
-                />
-                <div className="pl-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg" aria-hidden="true">
-                      {TYPE_ICONS[item.type] ?? "📍"}
-                    </span>
-                    <span
-                      className="font-semibold"
-                      style={{ color: "var(--text-primary)" }}
-                    >
-                      {item.name}
-                    </span>
-                    <span
-                      className={`rounded-lg border px-2.5 py-0.5 text-xs font-medium ${color.badge}`}
-                    >
-                      {TYPE_LABELS[item.type] ?? item.type}
-                    </span>
-                  </div>
-                  {onOpenPlace && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenPlace(item)}
-                      className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-[#03C75A]/30 px-2.5 py-0.5 text-xs font-medium text-[#03C75A] transition-colors hover:border-[#03C75A]/60"
-                    >
-                      <Image
-                        src="https://ssl.pstatic.net/static/maps/assets/icons/favicon.ico"
-                        alt="Naver"
-                        width={14}
-                        height={14}
-                        className="rounded-[2px]"
-                        unoptimized
-                      />
-                      지도 보기
-                    </button>
-                  )}
-                  <div className="mt-2 flex flex-col gap-0.5">
-                    <p className={`text-sm font-medium ${color.text}`}>
-                      {item.time}
-                    </p>
-                    <p
-                      className="text-xs"
-                      style={{ color: "var(--text-tertiary)" }}
-                    >
-                      {item.address}
-                    </p>
-                    {item.distanceFromPrev !== undefined &&
-                      item.distanceFromPrev > 0 && (
-                        <p
-                          className="text-xs flex items-center gap-1 mt-0.5"
-                          style={{ color: "var(--text-tertiary)" }}
-                        >
-                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                          이전 장소에서{" "}
-                          {formatDistanceKm(item.distanceFromPrev)}
-                        </p>
-                      )}
-                  </div>
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+        }
+        rows.push(
+          <TimelineStop
+            key={item.order}
+            index={item.order}
+            time={renderTime(item.time)}
+            name={item.name}
+            type={item.type as PlanItemType}
+            selected={selectedOrder === item.order}
+            onSelect={onSelect ? () => onSelect(selectedOrder === item.order ? null : item.order) : undefined}
+            badge={
+              item.source ? (
+                <Badge variant="outline">
+                  <span className="sr-only">출처 </span>
+                  {SOURCE_LABEL[item.source]}
+                </Badge>
+              ) : undefined
+            }
+            meta={
+              item.address ? (
+                <span className="inline-flex items-start gap-1.5">
+                  <MapPin aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                  {item.address}
+                </span>
+              ) : undefined
+            }
+            actions={
+              onOpenPlace ? (
+                <Button type="button" variant="ghost" size="sm" onClick={() => onOpenPlace(item)}>
+                  <ExternalLink aria-hidden="true" className="size-4" />
+                  네이버 지도에서 열기
+                  <span className="sr-only"> ({item.name})</span>
+                </Button>
+              ) : undefined
+            }
+          />,
+        );
+        return rows;
+      })}
+    </Timeline>
   );
 }

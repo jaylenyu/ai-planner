@@ -479,14 +479,6 @@ export interface AdminUserUpdateResponse {
 export type PlanMode = 'date' | 'trip';
 export type UserRole = 'USER' | 'ADMIN';
 
-export const TYPE_ICONS: Record<string, string> = {
-  food: '🍽',
-  cafe: '☕',
-  activity: '🎬',
-  attraction: '🏛',
-  rest: '🌿',
-};
-
 export const TYPE_LABELS: Record<string, string> = {
   food: '식사',
   cafe: '카페',
