@@ -3,35 +3,10 @@
 import { useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useNotifications } from '@/hooks/useNotifications';
-import { Dialog } from '@/components/custom/dialog';
-
-const NOTIFICATION_TYPE_LABEL: Record<string, string> = {
-  plan_created: '플랜 생성됨',
-  plan_edited: '플랜 수정됨',
-  plan_shared: '플랜 공유됨',
-  plan_deleted: '플랜 삭제됨',
-  plan_item_added: '일정 추가됨',
-  plan_item_updated: '일정 수정됨',
-  plan_item_deleted: '일정 삭제됨',
-  memo_added: '메모 추가됨',
-  invite_received: '초대 받음',
-  workspace_joined: '커플플랜 합류',
-  workspace_dissolved: '커플플랜 해체됨',
-};
-
-function formatType(type: string) {
-  return NOTIFICATION_TYPE_LABEL[type] ?? '알림';
-}
-
-function formatPayload(payload: Record<string, unknown>) {
-  if (typeof payload.summary === 'string' && payload.summary) return payload.summary;
-  if (typeof payload.itemName === 'string' && payload.itemName) return payload.itemName;
-  if (typeof payload.workspaceName === 'string' && payload.workspaceName) {
-    return payload.workspaceName;
-  }
-  if (typeof payload.userEmail === 'string' && payload.userEmail) return payload.userEmail;
-  return '새 알림';
-}
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { notificationIcon, notificationLabel, notificationSummary } from './meta';
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
@@ -42,12 +17,15 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="relative flex size-11 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-brand-700"
-        aria-label="알림"
+        className="relative flex size-11 cursor-pointer items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-brand-700"
+        aria-label={unreadCount > 0 ? `알림, 읽지 않은 ${unreadCount}건` : '알림'}
       >
-        <Bell className="h-4 w-4" />
+        <Bell aria-hidden="true" className="size-5" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1 text-label font-bold text-on-brand">
+          <span
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1 text-label font-bold text-on-brand"
+          >
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -59,44 +37,52 @@ export function NotificationBell() {
         title="알림"
         description="커플 플랜과 일정 변경사항"
       >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-stone-500">
-              읽지 않은 알림 {unreadCount}건
-            </p>
+        <div data-density="compact" className="grid gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-caption font-bold text-fg-muted">읽지 않은 알림 {unreadCount}건</p>
             {items.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void markAllRead()}
-                className="text-sm font-medium text-orange-600"
-              >
+              <Button type="button" variant="ghost" size="sm" onClick={() => void markAllRead()}>
                 모두 읽음
-              </button>
+              </Button>
             )}
           </div>
           {items.length === 0 ? (
-            <div className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-6 text-center text-sm text-stone-500">
-              새 알림이 없습니다.
-            </div>
+            <EmptyState
+              illustration={null}
+              title="새 알림이 없습니다."
+              description="새 소식이 생기면 여기에 표시돼요."
+              className="py-4"
+            />
           ) : (
-            <div className="space-y-3">
-              {items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => void markRead(item.id)}
-                  className="block w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-left transition-colors hover:border-orange-200"
-                >
-                  <p className="text-sm font-semibold text-stone-900">{formatType(item.type)}</p>
-                  <p className="mt-1 text-sm text-stone-600">
-                    {formatPayload(item.payload)}
-                  </p>
-                  <p className="mt-2 text-xs text-stone-400">
-                    {new Date(item.createdAt).toLocaleString('ko-KR')}
-                  </p>
-                </button>
-              ))}
-            </div>
+            <ul className="max-h-[min(60dvh,28rem)] overflow-y-auto overscroll-contain rounded-md border-(length:--bw) border-border">
+              {items.map((item) => {
+                const Icon = notificationIcon(item.type);
+                return (
+                  <li key={item.id} className="border-b border-border last:border-b-0">
+                    <button
+                      type="button"
+                      onClick={() => void markRead(item.id)}
+                      aria-label={`${notificationLabel(item.type)}, ${notificationSummary(item.payload)}. 눌러서 읽음 처리`}
+                      className="flex min-h-11 w-full cursor-pointer items-start gap-3 bg-surface px-3 py-3 text-left transition-colors hover:bg-surface-2"
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-700">
+                        <Icon aria-hidden="true" className="size-4.5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-body font-bold">
+                          {notificationLabel(item.type)}
+                          <span aria-hidden="true" className="size-1.75 rounded-full bg-brand-600" />
+                        </span>
+                        <span className="block truncate text-body text-fg-muted">{notificationSummary(item.payload)}</span>
+                        <span className="tnum mt-0.5 block text-caption text-fg-muted">
+                          {new Date(item.createdAt).toLocaleString('ko-KR')}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
       </Dialog>
