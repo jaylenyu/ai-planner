@@ -187,7 +187,7 @@ export default function WorkspaceSettingsPage() {
                       <Link2 aria-hidden="true" className="size-4.5 text-brand-700" />
                       초대 링크
                     </p>
-                    <a href={inviteUrl} className="text-body break-all text-brand-700 underline underline-offset-2">
+                    <a href={inviteUrl} className="flex min-h-11 items-center text-body break-all text-brand-700 underline underline-offset-2">
                       {inviteUrl}
                     </a>
                     <Button
