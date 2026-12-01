@@ -42,12 +42,12 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="relative rounded-full border border-stone-200 bg-white p-2 text-stone-600 transition-colors hover:border-orange-200 hover:text-orange-600"
+        className="relative flex size-11 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-brand-700"
         aria-label="알림"
       >
         <Bell className="h-4 w-4" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white">
+          <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1 text-label font-bold text-on-brand">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}

@@ -1,7 +1,7 @@
 'use client';
 
-import { PrimaryButton } from '@/components/custom/primary-button';
-import { Dialog } from '@/components/custom/dialog';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -15,6 +15,7 @@ interface ConfirmDialogProps {
   onConfirm: () => Promise<void> | void;
 }
 
+// ui/dialog 위임: 네이티브 <dialog> 라 포커스 트랩/ESC/aria-modal 을 브라우저가 처리하고, 640px 미만에서는 바텀시트로 열린다.
 export function ConfirmDialog({
   open,
   title,
@@ -27,29 +28,30 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={title} description={description}>
-      <div className="flex justify-end gap-2">
-        <PrimaryButton
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onOpenChange(false)}
-        >
-          {cancelLabel}
-        </PrimaryButton>
-        <PrimaryButton
-          type="button"
-          variant={destructive ? 'brand' : 'brand'}
-          size="sm"
-          loading={loading}
-          onClick={async () => {
-            await onConfirm();
-          }}
-          className={destructive ? 'bg-red-500 hover:bg-red-600 border-red-500' : undefined}
-        >
-          {confirmLabel}
-        </PrimaryButton>
-      </div>
-    </Dialog>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      hideClose
+      footer={
+        <>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+            {cancelLabel}
+          </Button>
+          <Button
+            type="button"
+            variant={destructive ? 'danger' : 'primary'}
+            size="sm"
+            loading={loading}
+            onClick={async () => {
+              await onConfirm();
+            }}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    />
   );
 }

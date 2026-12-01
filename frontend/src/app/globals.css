@@ -6,7 +6,7 @@
    디자인 토큰 v1.1 / P2 (화이트 + 더스티 로즈/샌드). 원본: design-tokens-P2.css
    색 토큰은 역할 기반이며 다크 모드에서는 같은 이름의 값만 바뀐다.
    화면 밀도는 래퍼 요소의 data-density="comfortable|compact" 로 전환한다.
-   아래 LEGACY-COMPAT 블록이 이 값들을 옛 값으로 고정하고 있는 동안 앱 모양은 바뀌지 않는다.
+   옛 변수 이름은 파일 끝쪽 legacy-aliases 블록이 새 토큰으로 연결한다.
    ========================================================================== */
 
 /* ---------- 1. 라이트 (기본) ---------- */
@@ -330,6 +330,260 @@
   --ease-inout-soft: var(--ease-inout);
 }
 
+/* ---------- 4b. Tailwind 기본 팔레트 재매핑 ----------
+   아직 화면별로 재설계되지 않은 코드의 text-stone-500, bg-orange-50, border-red-200 같은 직접 사용을
+   새 토큰으로 연결한다. 값이 var(--토큰) 이라 라이트/다크에서 자동으로 뒤집힌다.
+   - 중립(stone/gray/slate/zinc/neutral): 50 surface-2, 100 surface-2~border, 200 border, 300 border-strong, 400-600 fg-muted, 700-950 fg
+   - 브랜드(orange/pink/rose): 같은 단계 brand, 단 400 -> brand-500, 500 -> brand-600(채움/글자 대비), 600 이상 -> brand-700
+   - 의미색: red -> danger, amber/yellow -> warning, green/emerald/lime/teal -> success, violet/purple -> type-activity, cyan/sky/blue/indigo -> type-attraction
+   - white 는 surface 로 매핑된다: bg-white 는 카드 바탕, text-white 는 "채움 위 글자"(brand/danger/fg 채움이 다크에서 밝아지므로 같이 뒤집힌다).
+   화면별 슬라이스에서 토큰 유틸(text-fg 등)로 옮기면 이 블록은 줄어든다. */
+@theme inline {
+  --color-white: var(--surface);
+  --color-stone-50: var(--surface-2);
+  --color-stone-100: color-mix(in srgb, var(--border) 60%, var(--surface-2));
+  --color-stone-200: var(--border);
+  --color-stone-300: var(--border-strong);
+  --color-stone-400: var(--fg-muted);
+  --color-stone-500: var(--fg-muted);
+  --color-stone-600: var(--fg-muted);
+  --color-stone-700: var(--fg);
+  --color-stone-800: var(--fg);
+  --color-stone-900: var(--fg);
+  --color-stone-950: var(--fg);
+  --color-gray-50: var(--surface-2);
+  --color-gray-100: color-mix(in srgb, var(--border) 60%, var(--surface-2));
+  --color-gray-200: var(--border);
+  --color-gray-300: var(--border-strong);
+  --color-gray-400: var(--fg-muted);
+  --color-gray-500: var(--fg-muted);
+  --color-gray-600: var(--fg-muted);
+  --color-gray-700: var(--fg);
+  --color-gray-800: var(--fg);
+  --color-gray-900: var(--fg);
+  --color-gray-950: var(--fg);
+  --color-slate-50: var(--surface-2);
+  --color-slate-100: color-mix(in srgb, var(--border) 60%, var(--surface-2));
+  --color-slate-200: var(--border);
+  --color-slate-300: var(--border-strong);
+  --color-slate-400: var(--fg-muted);
+  --color-slate-500: var(--fg-muted);
+  --color-slate-600: var(--fg-muted);
+  --color-slate-700: var(--fg);
+  --color-slate-800: var(--fg);
+  --color-slate-900: var(--fg);
+  --color-slate-950: var(--fg);
+  --color-zinc-50: var(--surface-2);
+  --color-zinc-100: color-mix(in srgb, var(--border) 60%, var(--surface-2));
+  --color-zinc-200: var(--border);
+  --color-zinc-300: var(--border-strong);
+  --color-zinc-400: var(--fg-muted);
+  --color-zinc-500: var(--fg-muted);
+  --color-zinc-600: var(--fg-muted);
+  --color-zinc-700: var(--fg);
+  --color-zinc-800: var(--fg);
+  --color-zinc-900: var(--fg);
+  --color-zinc-950: var(--fg);
+  --color-neutral-50: var(--surface-2);
+  --color-neutral-100: color-mix(in srgb, var(--border) 60%, var(--surface-2));
+  --color-neutral-200: var(--border);
+  --color-neutral-300: var(--border-strong);
+  --color-neutral-400: var(--fg-muted);
+  --color-neutral-500: var(--fg-muted);
+  --color-neutral-600: var(--fg-muted);
+  --color-neutral-700: var(--fg);
+  --color-neutral-800: var(--fg);
+  --color-neutral-900: var(--fg);
+  --color-neutral-950: var(--fg);
+  --color-orange-50: var(--brand-50);
+  --color-orange-100: var(--brand-100);
+  --color-orange-200: var(--brand-200);
+  --color-orange-300: var(--brand-300);
+  --color-orange-400: var(--brand-500);
+  --color-orange-500: var(--brand-600);
+  --color-orange-600: var(--brand-700);
+  --color-orange-700: var(--brand-700);
+  --color-orange-800: var(--brand-700);
+  --color-orange-900: var(--brand-700);
+  --color-orange-950: var(--brand-700);
+  --color-pink-50: var(--brand-50);
+  --color-pink-100: var(--brand-100);
+  --color-pink-200: var(--brand-200);
+  --color-pink-300: var(--brand-300);
+  --color-pink-400: var(--brand-500);
+  --color-pink-500: var(--brand-600);
+  --color-pink-600: var(--brand-700);
+  --color-pink-700: var(--brand-700);
+  --color-pink-800: var(--brand-700);
+  --color-pink-900: var(--brand-700);
+  --color-pink-950: var(--brand-700);
+  --color-rose-50: var(--brand-50);
+  --color-rose-100: var(--brand-100);
+  --color-rose-200: var(--brand-200);
+  --color-rose-300: var(--brand-300);
+  --color-rose-400: var(--brand-500);
+  --color-rose-500: var(--brand-600);
+  --color-rose-600: var(--brand-700);
+  --color-rose-700: var(--brand-700);
+  --color-rose-800: var(--brand-700);
+  --color-rose-900: var(--brand-700);
+  --color-rose-950: var(--brand-700);
+  --color-red-50: var(--danger-bg);
+  --color-red-100: var(--danger-bg);
+  --color-red-200: color-mix(in srgb, var(--danger) 30%, var(--surface));
+  --color-red-300: color-mix(in srgb, var(--danger) 50%, var(--surface));
+  --color-red-400: var(--danger);
+  --color-red-500: var(--danger);
+  --color-red-600: var(--danger);
+  --color-red-700: var(--danger);
+  --color-red-800: var(--danger);
+  --color-red-900: var(--danger);
+  --color-red-950: var(--danger);
+  --color-amber-50: var(--warning-bg);
+  --color-amber-100: var(--warning-bg);
+  --color-amber-200: color-mix(in srgb, var(--warning) 30%, var(--surface));
+  --color-amber-300: color-mix(in srgb, var(--warning) 50%, var(--surface));
+  --color-amber-400: var(--warning);
+  --color-amber-500: var(--warning);
+  --color-amber-600: var(--warning);
+  --color-amber-700: var(--warning);
+  --color-amber-800: var(--warning);
+  --color-amber-900: var(--warning);
+  --color-amber-950: var(--warning);
+  --color-yellow-50: var(--warning-bg);
+  --color-yellow-100: var(--warning-bg);
+  --color-yellow-200: color-mix(in srgb, var(--warning) 30%, var(--surface));
+  --color-yellow-300: color-mix(in srgb, var(--warning) 50%, var(--surface));
+  --color-yellow-400: var(--warning);
+  --color-yellow-500: var(--warning);
+  --color-yellow-600: var(--warning);
+  --color-yellow-700: var(--warning);
+  --color-yellow-800: var(--warning);
+  --color-yellow-900: var(--warning);
+  --color-yellow-950: var(--warning);
+  --color-green-50: var(--success-bg);
+  --color-green-100: var(--success-bg);
+  --color-green-200: color-mix(in srgb, var(--success) 30%, var(--surface));
+  --color-green-300: color-mix(in srgb, var(--success) 50%, var(--surface));
+  --color-green-400: var(--success);
+  --color-green-500: var(--success);
+  --color-green-600: var(--success);
+  --color-green-700: var(--success);
+  --color-green-800: var(--success);
+  --color-green-900: var(--success);
+  --color-green-950: var(--success);
+  --color-emerald-50: var(--success-bg);
+  --color-emerald-100: var(--success-bg);
+  --color-emerald-200: color-mix(in srgb, var(--success) 30%, var(--surface));
+  --color-emerald-300: color-mix(in srgb, var(--success) 50%, var(--surface));
+  --color-emerald-400: var(--success);
+  --color-emerald-500: var(--success);
+  --color-emerald-600: var(--success);
+  --color-emerald-700: var(--success);
+  --color-emerald-800: var(--success);
+  --color-emerald-900: var(--success);
+  --color-emerald-950: var(--success);
+  --color-lime-50: var(--success-bg);
+  --color-lime-100: var(--success-bg);
+  --color-lime-200: color-mix(in srgb, var(--success) 30%, var(--surface));
+  --color-lime-300: color-mix(in srgb, var(--success) 50%, var(--surface));
+  --color-lime-400: var(--success);
+  --color-lime-500: var(--success);
+  --color-lime-600: var(--success);
+  --color-lime-700: var(--success);
+  --color-lime-800: var(--success);
+  --color-lime-900: var(--success);
+  --color-lime-950: var(--success);
+  --color-teal-50: var(--success-bg);
+  --color-teal-100: var(--success-bg);
+  --color-teal-200: color-mix(in srgb, var(--success) 30%, var(--surface));
+  --color-teal-300: color-mix(in srgb, var(--success) 50%, var(--surface));
+  --color-teal-400: var(--success);
+  --color-teal-500: var(--success);
+  --color-teal-600: var(--success);
+  --color-teal-700: var(--success);
+  --color-teal-800: var(--success);
+  --color-teal-900: var(--success);
+  --color-teal-950: var(--success);
+  --color-violet-50: color-mix(in srgb, var(--type-activity) 10%, var(--surface));
+  --color-violet-100: color-mix(in srgb, var(--type-activity) 16%, var(--surface));
+  --color-violet-200: color-mix(in srgb, var(--type-activity) 30%, var(--surface));
+  --color-violet-300: color-mix(in srgb, var(--type-activity) 50%, var(--surface));
+  --color-violet-400: var(--type-activity);
+  --color-violet-500: var(--type-activity);
+  --color-violet-600: var(--type-activity);
+  --color-violet-700: var(--type-activity);
+  --color-violet-800: var(--type-activity);
+  --color-violet-900: var(--type-activity);
+  --color-violet-950: var(--type-activity);
+  --color-purple-50: color-mix(in srgb, var(--type-activity) 10%, var(--surface));
+  --color-purple-100: color-mix(in srgb, var(--type-activity) 16%, var(--surface));
+  --color-purple-200: color-mix(in srgb, var(--type-activity) 30%, var(--surface));
+  --color-purple-300: color-mix(in srgb, var(--type-activity) 50%, var(--surface));
+  --color-purple-400: var(--type-activity);
+  --color-purple-500: var(--type-activity);
+  --color-purple-600: var(--type-activity);
+  --color-purple-700: var(--type-activity);
+  --color-purple-800: var(--type-activity);
+  --color-purple-900: var(--type-activity);
+  --color-purple-950: var(--type-activity);
+  --color-fuchsia-50: color-mix(in srgb, var(--type-activity) 10%, var(--surface));
+  --color-fuchsia-100: color-mix(in srgb, var(--type-activity) 16%, var(--surface));
+  --color-fuchsia-200: color-mix(in srgb, var(--type-activity) 30%, var(--surface));
+  --color-fuchsia-300: color-mix(in srgb, var(--type-activity) 50%, var(--surface));
+  --color-fuchsia-400: var(--type-activity);
+  --color-fuchsia-500: var(--type-activity);
+  --color-fuchsia-600: var(--type-activity);
+  --color-fuchsia-700: var(--type-activity);
+  --color-fuchsia-800: var(--type-activity);
+  --color-fuchsia-900: var(--type-activity);
+  --color-fuchsia-950: var(--type-activity);
+  --color-cyan-50: color-mix(in srgb, var(--type-attraction) 10%, var(--surface));
+  --color-cyan-100: color-mix(in srgb, var(--type-attraction) 16%, var(--surface));
+  --color-cyan-200: color-mix(in srgb, var(--type-attraction) 30%, var(--surface));
+  --color-cyan-300: color-mix(in srgb, var(--type-attraction) 50%, var(--surface));
+  --color-cyan-400: var(--type-attraction);
+  --color-cyan-500: var(--type-attraction);
+  --color-cyan-600: var(--type-attraction);
+  --color-cyan-700: var(--type-attraction);
+  --color-cyan-800: var(--type-attraction);
+  --color-cyan-900: var(--type-attraction);
+  --color-cyan-950: var(--type-attraction);
+  --color-sky-50: color-mix(in srgb, var(--type-attraction) 10%, var(--surface));
+  --color-sky-100: color-mix(in srgb, var(--type-attraction) 16%, var(--surface));
+  --color-sky-200: color-mix(in srgb, var(--type-attraction) 30%, var(--surface));
+  --color-sky-300: color-mix(in srgb, var(--type-attraction) 50%, var(--surface));
+  --color-sky-400: var(--type-attraction);
+  --color-sky-500: var(--type-attraction);
+  --color-sky-600: var(--type-attraction);
+  --color-sky-700: var(--type-attraction);
+  --color-sky-800: var(--type-attraction);
+  --color-sky-900: var(--type-attraction);
+  --color-sky-950: var(--type-attraction);
+  --color-blue-50: color-mix(in srgb, var(--type-attraction) 10%, var(--surface));
+  --color-blue-100: color-mix(in srgb, var(--type-attraction) 16%, var(--surface));
+  --color-blue-200: color-mix(in srgb, var(--type-attraction) 30%, var(--surface));
+  --color-blue-300: color-mix(in srgb, var(--type-attraction) 50%, var(--surface));
+  --color-blue-400: var(--type-attraction);
+  --color-blue-500: var(--type-attraction);
+  --color-blue-600: var(--type-attraction);
+  --color-blue-700: var(--type-attraction);
+  --color-blue-800: var(--type-attraction);
+  --color-blue-900: var(--type-attraction);
+  --color-blue-950: var(--type-attraction);
+  --color-indigo-50: color-mix(in srgb, var(--type-attraction) 10%, var(--surface));
+  --color-indigo-100: color-mix(in srgb, var(--type-attraction) 16%, var(--surface));
+  --color-indigo-200: color-mix(in srgb, var(--type-attraction) 30%, var(--surface));
+  --color-indigo-300: color-mix(in srgb, var(--type-attraction) 50%, var(--surface));
+  --color-indigo-400: var(--type-attraction);
+  --color-indigo-500: var(--type-attraction);
+  --color-indigo-600: var(--type-attraction);
+  --color-indigo-700: var(--type-attraction);
+  --color-indigo-800: var(--type-attraction);
+  --color-indigo-900: var(--type-attraction);
+  --color-indigo-950: var(--type-attraction);
+}
+
 /* 새 컴포넌트(ui/dialog, ui/alert 토스트)용 모션. 이름이 animate-dialog-in / animate-sheet-in / animate-toast-in */
 @theme {
   --animate-dialog-in: dialog-in var(--dur-base) var(--ease-out);
@@ -408,149 +662,56 @@
   }
 }
 
-/* LEGACY-COMPAT: remove in slice 3 -- start
-   위 새 토큰을 "지금 앱이 쓰는 값"으로 고정해 시각 변화를 0 으로 만든다. 이 블록을 지우면 P2 팔레트/radius/밀도/다크가 켜진다.
-   :root:root:root (0,3,0) 가 라이트/다크 블록(0,2,0)을 모두 이기므로 시스템이 다크여도 라이트로 보인다.
-   참고: 기존 :root 의 --radius-md/lg/xl(14/20/28px)이 Tailwind 테마 변수를 덮어써서 rounded-md/lg/xl 은 지금 14/20/28px 이다. */
-:root:root:root {
-  color-scheme: light;
-  --bg: #faf9f7;
-  --surface: #ffffff;
-  --surface-2: #f7f6f3;
-  --border: #e7e0d8;
-  --border-strong: #e7e0d8;
-  --fg: #1c1917;
-  --fg-muted: #57534e;
-  --brand-50: #fff7ed;
-  --brand-100: #ffedd5;
-  --brand-200: #fed7aa;
-  --brand-300: #fdba74;
-  --brand-400: #fb923c;
-  --brand-500: #f97316;
-  --brand-600: #ea580c;
-  --brand-700: #c2410c;
-  --brand-hover: #c2410c;
-  --on-brand: #ffffff;
-  --accent: #ec4899;
-  --on-accent: #ffffff;
-  --focus: #f97316;
-  --type-food: #ef4444;
-  --type-cafe: #f59e0b;
-  --type-activity: #8b5cf6;
-  --type-attraction: #06b6d4;
-  --type-rest: #22c55e;
-  --on-type: #ffffff;
-  --hero-gradient: none;
-  --shadow-rgb: 0 0 0;
-  --sh-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
-  --sh-pop: 0 4px 8px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.1);
-  --sh-btn: none;
-  --sh-btn-active: none;
-  --r-xs: 0.125rem;
-  --r-sm: 0.25rem;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-btn: 999px;
-  --r-chip: 999px;
-  --bw: 1px;
-  --fs-body: 1rem;
-  --lh-body: 1.5;
-}
-@layer base {
-  /* 새 베이스의 제목 규칙을 slice 1 동안 되돌린다 (body 규칙은 아래 기존 unlayered body 가 이긴다) */
-  h1,
-  h2,
-  h3 {
-    font-family: inherit;
-    font-weight: inherit;
-    text-wrap: revert;
-  }
-}
-/* LEGACY-COMPAT: remove in slice 3 -- end */
-
-/* ── 기존(legacy) 정의: slice 2~4 에서 새 토큰으로 이전하며 제거 ── */
+/* ---------- 6. legacy-aliases: 옛 변수 이름은 남기고 값은 새 토큰을 가리킨다 ----------
+   화면별 슬라이스에서 사용처를 새 토큰으로 옮기며 grep 으로 0건이 되면 항목을 지운다.
+   (--radius-xl 은 일부러 정의하지 않는다: Tailwind rounded-xl 기본값 12px 을 덮어쓰지 않도록) */
 :root {
-  --background: #faf9f7;
-  --foreground: #1c1917;
+  --background: var(--bg);
+  --foreground: var(--fg);
+  --surface-secondary: var(--bg);
+  --surface-elevated: var(--surface);
+  --surface-sunken: var(--surface-2);
+  --border-light: var(--border);
+  --border-default: var(--border);
+  --text-primary: var(--fg);
+  --text-secondary: var(--fg-muted);
+  --text-tertiary: var(--fg-muted); /* 옛 #a8a29e 는 대비 2.5:1 이라 의도적으로 진해진다 */
+  --divider: var(--border);
 
-  /* Brand palette */
-  --brand-50: #fff7ed;
-  --brand-100: #ffedd5;
-  --brand-200: #fed7aa;
-  --brand-300: #fdba74;
-  --brand-400: #fb923c;
-  --brand-500: #f97316;
-  --brand-600: #ea580c;
-  --brand-700: #c2410c;
+  /* accent-* (분홍) 은 brand 로, warm-* (노랑) 은 warning-bg / accent 로 통합 */
+  --accent-50: var(--brand-50);
+  --accent-100: var(--brand-100);
+  --accent-200: var(--brand-200);
+  --accent-300: var(--brand-300);
+  --accent-400: var(--brand-400);
+  --accent-500: var(--brand-500);
+  --accent-600: var(--brand-600);
+  --warm-50: var(--warning-bg);
+  --warm-100: var(--warning-bg);
+  --warm-200: var(--accent);
+  --warm-300: var(--accent);
+  --warm-400: var(--accent);
+  --warm-500: var(--accent);
 
-  --accent-50: #fdf2f8;
-  --accent-100: #fce7f3;
-  --accent-200: #fbcfe8;
-  --accent-300: #f9a8d4;
-  --accent-400: #f472b6;
-  --accent-500: #ec4899;
-  --accent-600: #db2777;
+  --shadow-card-hover: var(--sh-pop);
+  --shadow-brand: var(--sh-btn);
+  --shadow-brand-lg: var(--sh-pop);
 
-  --warm-50: #fefce8;
-  --warm-100: #fef9c3;
-  --warm-200: #fef08a;
-  --warm-300: #fde047;
-  --warm-400: #facc15;
-  --warm-500: #eab308;
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-pill: var(--r-pill);
 
-  --surface: #ffffff;
-  --surface-secondary: #faf9f7;
-  --border-light: #f5f0eb;
-  --border-default: #e7e0d8;
-  --text-primary: #1c1917;
-  --text-secondary: #57534e;
-  --text-tertiary: #a8a29e;
+  /* 그라데이션 폐기: 단색 */
+  --gradient-brand: var(--brand-600);
+  --gradient-brand-subtle: var(--brand-50);
 
-  /* Type colors */
-  --type-food: #ef4444;
-  --type-cafe: #f59e0b;
-  --type-activity: #8b5cf6;
-  --type-attraction: #06b6d4;
-  --type-rest: #22c55e;
-
-  /* ── Typography scale ── */
-  --font-size-display: clamp(2.5rem, 5vw + 1rem, 4.5rem);
-  --font-size-h1: clamp(2rem, 3.5vw + 0.5rem, 3rem);
-  --font-size-h2: clamp(1.5rem, 2.5vw, 2.25rem);
-  --font-size-label: 0.6875rem;
-  --letter-spacing-label: 0.12em;
-
-  /* ── Spacing rhythm ── */
+  --font-size-display: var(--text-display);
+  --font-size-h1: var(--text-h1);
+  --font-size-h2: var(--text-h2);
+  --font-size-label: 0.75rem;
+  --letter-spacing-label: 0.02em;
   --space-section: clamp(5rem, 8vw, 8rem);
   --space-section-inner: clamp(3rem, 5vw, 5rem);
-
-  /* ── Surfaces ── */
-  --surface-elevated: #ffffff;
-  --surface-sunken: #f7f6f3;
-
-  /* ── Shadows ── */
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
-  --shadow-card-hover:
-    0 4px 8px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.1);
-  --shadow-brand: 0 4px 24px rgba(249, 115, 22, 0.24);
-  --shadow-brand-lg: 0 8px 40px rgba(249, 115, 22, 0.32);
-
-  /* ── Border radii ── */
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
-  --radius-pill: 999px;
-
-  /* ── Gradients ── */
-  --gradient-brand: linear-gradient(135deg, #f97316 0%, #ec4899 100%);
-  --gradient-brand-subtle: linear-gradient(
-    135deg,
-    rgba(249, 115, 22, 0.08) 0%,
-    rgba(236, 72, 153, 0.06) 100%
-  );
-
-  /* ── Divider ── */
-  --divider: rgba(0, 0, 0, 0.06);
 }
 
 @theme inline {
@@ -562,21 +723,17 @@ html {
   overflow-y: scroll;
 }
 
+/* 색, 폰트, keep-all 은 @layer base 의 body 가 담당한다. 여기는 그 외 보조 속성만 둔다. */
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  word-break: keep-all;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
-/* Mobile bottom tab bar spacing */
-@media (max-width: 639px) {
-  body {
-    padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+/* 하단 탭 바(1024px 미만) 높이만큼 비워 둔다: 탭 56px + 1px 선 */
+@media (max-width: 1023px) {
+  body:has([data-bottom-tabbar]) {
+    padding-bottom: calc(57px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -680,10 +837,10 @@ body {
   animation: slideInLeft 0.4s ease-out both;
 }
 
+/* 스켈레톤은 그라데이션 없이 단색 pulse */
 .animate-shimmer {
-  background: linear-gradient(90deg, #f5f0eb 25%, #faf9f7 50%, #f5f0eb 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
+  background: var(--border);
+  animation: pulse-soft 1.5s ease-in-out infinite;
 }
 
 .animate-pulse-soft {
@@ -724,36 +881,20 @@ body {
 }
 
 /* Gradient text */
+/* 3b(랜딩)에서 사용처를 제거할 때까지 그라데이션 없이 단색으로 */
 .text-gradient {
-  background: linear-gradient(135deg, #ea580c 0%, #ec4899 50%, #8b5cf6 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--brand-700);
 }
 
 /* Hero pattern background */
 .hero-pattern {
-  background-image:
-    radial-gradient(
-      circle at 20% 50%,
-      rgba(251, 146, 60, 0.08) 0%,
-      transparent 50%
-    ),
-    radial-gradient(
-      circle at 80% 50%,
-      rgba(244, 114, 182, 0.08) 0%,
-      transparent 50%
-    ),
-    radial-gradient(
-      circle at 50% 100%,
-      rgba(139, 92, 246, 0.06) 0%,
-      transparent 50%
-    );
+  background-image: none;
+  background-color: var(--brand-50);
 }
 
 /* Glass effect */
 .glass {
-  background: rgba(255, 255, 255, 0.95);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -784,15 +925,14 @@ select {
   font-size: var(--font-size-label);
   font-weight: 700;
   letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-  color: var(--brand-500);
+  color: var(--brand-700);
 }
 
 .app-card {
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  background: var(--surface);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-card);
   transition:
     box-shadow 0.2s ease,
     border-color 0.2s ease,
@@ -800,30 +940,28 @@ select {
 }
 
 .btn-brand {
-  background: var(--gradient-brand);
-  color: white;
-  font-weight: 600;
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-brand);
+  background: var(--brand-600);
+  color: var(--on-brand);
+  font-weight: var(--fw-btn);
+  border-radius: var(--r-btn);
+  box-shadow: var(--sh-btn);
   transition:
-    box-shadow 0.2s ease,
-    transform 0.15s ease,
-    opacity 0.15s ease;
+    background-color var(--dur-fast) var(--ease-inout),
+    transform var(--dur-fast) var(--ease-out);
 }
 .btn-brand:hover {
-  box-shadow: var(--shadow-brand-lg);
-  transform: translateY(-1px);
+  background: var(--brand-hover);
 }
 .btn-brand:active {
-  transform: translateY(0);
-  opacity: 0.92;
+  transform: translateY(1px) scale(0.985);
+  box-shadow: var(--sh-btn-active);
 }
 
 .bg-section-alt {
-  background: var(--surface-sunken);
+  background: var(--surface-2);
 }
 .bg-section-brand-tint {
-  background: var(--gradient-brand-subtle);
+  background: var(--brand-50);
 }
 .text-balance {
   text-wrap: balance;
@@ -837,11 +975,11 @@ select {
 }
 
 .timeline-line {
-  width: 1px;
-  background: linear-gradient(
+  width: 2px;
+  background: repeating-linear-gradient(
     to bottom,
-    var(--border-default) 0%,
-    transparent 100%
+    var(--brand-500) 0 4px,
+    transparent 4px 8px
   );
   flex: 1;
   min-height: 20px;

@@ -1,27 +1,16 @@
 import * as React from 'react';
-import { Slot } from '@radix-ui/react-slot';
-import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
+/**
+ * 호환 래퍼: 기존 사용처(props)를 유지한 채 ui/button 으로 위임한다. 새 코드는 ui/button 을 직접 쓴다.
+ * brand -> primary, outline -> ghost, ghost-dark 는 브랜드 채움 위에서 쓰는 반투명 버튼(랜딩 CTA, 3b 에서 정리).
+ */
 interface PrimaryButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'sm' | 'md' | 'lg';
   variant?: 'brand' | 'outline' | 'ghost-dark';
   asChild?: boolean;
   loading?: boolean;
 }
-
-const sizeMap: Record<NonNullable<PrimaryButtonProps['size']>, string> = {
-  sm: 'h-10 px-5 text-sm gap-1.5',
-  md: 'h-11 px-6 text-sm gap-2',
-  lg: 'h-13 px-8 text-base gap-2.5',
-};
-
-const variantMap: Record<NonNullable<PrimaryButtonProps['variant']>, string> = {
-  brand: 'btn-brand border-0',
-  outline:
-    'bg-transparent border border-[var(--border-default)] text-[var(--text-primary)] rounded-[var(--radius-pill)] hover:border-orange-300 hover:text-orange-600 transition-colors duration-200 font-semibold',
-  'ghost-dark':
-    'bg-white/15 text-white border border-white/25 rounded-[var(--radius-pill)] hover:bg-white/25 transition-colors duration-200 font-semibold',
-};
 
 export function PrimaryButton({
   size = 'md',
@@ -30,25 +19,24 @@ export function PrimaryButton({
   loading = false,
   className,
   disabled,
-  children,
+  type,
   ...props
 }: PrimaryButtonProps) {
-  const Comp = asChild ? Slot : 'button';
-
   return (
-    <Comp
-      className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap font-semibold',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2',
-        'disabled:pointer-events-none disabled:opacity-50',
-        sizeMap[size],
-        variantMap[variant],
-        className,
-      )}
-      disabled={disabled || loading}
+    <Button
+      variant={variant === 'brand' ? 'primary' : 'ghost'}
+      size={size}
+      asChild={asChild}
+      loading={loading}
+      disabled={disabled}
+      // 옛 래퍼는 type 을 강제하지 않아 form 안에서 submit 이었다. 그 동작을 유지한다.
+      type={asChild ? type : (type ?? 'submit')}
+      className={
+        variant === 'ghost-dark'
+          ? `border-white/25 bg-white/15 text-white hover:bg-white/25 active:bg-white/25 ${className ?? ''}`
+          : className
+      }
       {...props}
-    >
-      {children}
-    </Comp>
+    />
   );
 }

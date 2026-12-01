@@ -371,7 +371,7 @@ export default async function Home() {
             >
               <p
                 className="label-eyebrow mb-4"
-                style={{ color: "rgba(255,255,255,0.7)" }}
+                style={{ color: "var(--on-brand)" }}
               >
                 Ready?
               </p>

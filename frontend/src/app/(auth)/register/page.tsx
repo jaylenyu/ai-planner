@@ -661,7 +661,7 @@ function RegisterPageContent() {
                     onError={() => setCaptchaToken("")}
                     onExpire={() => setCaptchaToken("")}
                     options={{
-                      theme: "light",
+                      theme: "auto",
                       refreshExpired: "auto",
                       size: "flexible",
                     }}
@@ -763,7 +763,7 @@ function RegisterPageContent() {
                       onError={() => setCaptchaToken("")}
                       onExpire={() => setCaptchaToken("")}
                       options={{
-                        theme: "light",
+                        theme: "auto",
                         refreshExpired: "auto",
                         size: "flexible",
                       }}

@@ -42,7 +42,7 @@ const providers: OAuthProviderMeta[] = [
   {
     id: 'kakao',
     name: '카카오',
-    className: 'border border-[#FEE500] bg-[#FEE500] text-stone-900 hover:bg-[#ffd900]',
+    className: 'border border-[#FEE500] bg-[#FEE500] text-[#191919] hover:bg-[#ffd900]',
     icon: (
       <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
         <path d="M12 4C6.99 4 3 7.229 3 11.218c0 2.121 1.19 3.994 3.09 5.264L5.4 21l4.118-2.256c.816.144 1.482.232 2.482.232 5.01 0 9-3.229 9-7.218C21 7.229 17.01 4 12 4z" />
