@@ -1,5 +1,439 @@
 @import "tailwindcss";
+/* Pretendard Variable (OFL-1.1) 동적 서브셋: unicode-range 로 페이지에 쓰인 글자 조각만 내려받는다 */
+@import "./fonts/pretendard.css";
 
+/* ==========================================================================
+   디자인 토큰 v1.1 / P2 (화이트 + 더스티 로즈/샌드). 원본: design-tokens-P2.css
+   색 토큰은 역할 기반이며 다크 모드에서는 같은 이름의 값만 바뀐다.
+   화면 밀도는 래퍼 요소의 data-density="comfortable|compact" 로 전환한다.
+   아래 LEGACY-COMPAT 블록이 이 값들을 옛 값으로 고정하고 있는 동안 앱 모양은 바뀌지 않는다.
+   ========================================================================== */
+
+/* ---------- 1. 라이트 (기본) ---------- */
+:root {
+  color-scheme: light;
+
+  /* 중립 */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #faf6f4;
+  --border: #ece5df;
+  --border-strong: #938880;
+  --fg: #2b2420;
+  --fg-muted: #6b5f58;
+
+  /* 브랜드 (역할: 50-200 배경 / 300-500 그래픽 / 600 주 채움 / 700 텍스트·강조) */
+  --brand-50: #fcf6f5;
+  --brand-100: #f7e9e8;
+  --brand-200: #eed3d2;
+  --brand-300: #e2b4b4;
+  --brand-400: #cf8e91;
+  --brand-500: #b8666c;
+  --brand-600: #a85862;
+  --brand-700: #8f4650;
+  --brand-hover: #8f4650;
+  --on-brand: #ffffff;
+  --accent: #ecd9c0;
+  --on-accent: #3a2c18;
+  --focus: #8f4650;
+
+  /* 일정 유형 (텍스트/아이콘 색. 배경은 12% 틴트를 color-mix 로 만든다) */
+  --type-food: #a4531c;
+  --type-cafe: #6f5a1a;
+  --type-activity: #2b6a72;
+  --type-attraction: #4863a6;
+  --type-rest: #4a6d3a;
+  --on-type: #ffffff;
+
+  /* 시맨틱 */
+  --success: #2e6f47;
+  --success-bg: #edf6f0;
+  --warning: #86580f;
+  --warning-bg: #fbf3e1;
+  --danger: #b3202f;
+  --danger-bg: #fceded;
+  --on-danger: #ffffff;
+
+  /* 오버레이 / 지도 */
+  --overlay: rgb(35 25 20 / 0.42);
+  --map-land: #f6f2ee;
+  --map-water: #dbe8ec;
+  --map-park: #e4ecd7;
+  --map-road: #ffffff;
+  --hero-gradient: linear-gradient(165deg, #fbf0ee 0%, #fdf8f6 48%, #ffffff 100%);
+
+  /* 그림자 색 (밀도 모드와 분리: 모양은 density, 색은 theme) */
+  --shadow-rgb: 90 62 44;
+
+  /* ---------- 비색상 토큰: comfortable 기본값 ---------- */
+  /* radius */
+  --r-xs: 6px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-pill: 999px;
+  --r-btn: 999px; /* 버튼/칩의 모양: comfortable 은 pill, compact 는 작은 radius */
+  --r-chip: 999px;
+  /* 선, 높이, 여백 */
+  --bw: 1px;
+  --ctl-sm: 38px;
+  --ctl-md: 46px;
+  --ctl-lg: 54px;
+  --pad-card: 24px;
+  --gap-card: 16px;
+  --row-h: 56px; /* 목록/테이블 행 */
+  /* 글자 */
+  --fs-body: 1rem;
+  --fs-cell: 1rem;
+  --lh-body: 1.65;
+  --fs-btn: 0.9375rem;
+  --fw-btn: 700;
+  --fw-heading: 800;
+  /* 그림자 */
+  --sh-card: 0 1px 2px rgb(var(--shadow-rgb) / 0.05), 0 8px 20px -12px rgb(var(--shadow-rgb) / 0.16);
+  --sh-pop: 0 4px 12px rgb(var(--shadow-rgb) / 0.10), 0 24px 48px -16px rgb(var(--shadow-rgb) / 0.26);
+  --sh-btn: 0 2px 0 var(--brand-hover);
+  --sh-btn-active: 0 1px 0 var(--brand-hover);
+  /* 모션 */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 360ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ---------- 2. 다크 (시스템 따름, 수동 선택이 우선) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #171311;
+    --surface: #1f1a17;
+    --surface-2: #2a231f;
+    --border: #3b322c;
+    --border-strong: #8f8279;
+    --fg: #f6f0eb;
+    --fg-muted: #c4b7ae;
+    --brand-50: #2c1a1c;
+    --brand-100: #3b2326;
+    --brand-200: #5a3338;
+    --brand-300: #8a525a;
+    --brand-400: #c07880;
+    --brand-500: #d98e95;
+    --brand-600: #e4a0a6;
+    --brand-700: #f2c4c8;
+    --brand-hover: #edb5ba;
+    --on-brand: #2c1417;
+    --accent: #e0c8a4;
+    --on-accent: #2f2312;
+    --focus: #f2c4c8;
+    --type-food: #eda76e;
+    --type-cafe: #dcc27a;
+    --type-activity: #78c4bc;
+    --type-attraction: #a3b7e8;
+    --type-rest: #b3cf8f;
+    --on-type: #241410;
+    --success: #7fd1a0;
+    --success-bg: #17291f;
+    --warning: #e8bc63;
+    --warning-bg: #2f2510;
+    --danger: #ff6b6b;
+    --danger-bg: #3a1c23;
+    --on-danger: #2b0f0f;
+    --overlay: rgb(0 0 0 / 0.6);
+    --map-land: #26201c;
+    --map-water: #1e2f36;
+    --map-park: #232c21;
+    --map-road: #3a312b;
+    --hero-gradient: linear-gradient(165deg, #2b1c1e 0%, #1f1a17 55%, #171311 100%);
+    --shadow-rgb: 0 0 0;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #171311;
+  --surface: #1f1a17;
+  --surface-2: #2a231f;
+  --border: #3b322c;
+  --border-strong: #8f8279;
+  --fg: #f6f0eb;
+  --fg-muted: #c4b7ae;
+  --brand-50: #2c1a1c;
+  --brand-100: #3b2326;
+  --brand-200: #5a3338;
+  --brand-300: #8a525a;
+  --brand-400: #c07880;
+  --brand-500: #d98e95;
+  --brand-600: #e4a0a6;
+  --brand-700: #f2c4c8;
+  --brand-hover: #edb5ba;
+  --on-brand: #2c1417;
+  --accent: #e0c8a4;
+  --on-accent: #2f2312;
+  --focus: #f2c4c8;
+  --type-food: #eda76e;
+  --type-cafe: #dcc27a;
+  --type-activity: #78c4bc;
+  --type-attraction: #a3b7e8;
+  --type-rest: #b3cf8f;
+  --on-type: #241410;
+  --success: #7fd1a0;
+  --success-bg: #17291f;
+  --warning: #e8bc63;
+  --warning-bg: #2f2510;
+  --danger: #ff6b6b;
+  --danger-bg: #3a1c23;
+  --on-danger: #2b0f0f;
+  --overlay: rgb(0 0 0 / 0.6);
+  --map-land: #26201c;
+  --map-water: #1e2f36;
+  --map-park: #232c21;
+  --map-road: #3a312b;
+  --hero-gradient: linear-gradient(165deg, #2b1c1e 0%, #1f1a17 55%, #171311 100%);
+  --shadow-rgb: 0 0 0;
+}
+
+/* ---------- 3. 밀도: 데이터 화면 (라이브러리 목록, 워크스페이스, 설정, admin) ---------- */
+[data-density="compact"] {
+  --r-xs: 3px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-btn: 6px;
+  --r-chip: 4px;
+  --bw: 1px;
+  --ctl-sm: 28px;
+  --ctl-md: 36px;
+  --ctl-lg: 42px;
+  --pad-card: 16px;
+  --gap-card: 12px;
+  --row-h: 44px;
+  --fs-body: 0.9375rem;
+  --fs-cell: 0.875rem;
+  --lh-body: 1.5;
+  --fs-btn: 0.8125rem;
+  --fw-btn: 600;
+  --fw-heading: 700;
+  --sh-card: none;
+  --sh-pop: 0 4px 12px rgb(var(--shadow-rgb) / 0.12), 0 12px 24px -12px rgb(var(--shadow-rgb) / 0.3);
+  --sh-btn: none;
+  --sh-btn-active: none;
+}
+/* 터치 기기 또는 좁은 화면(<640px)에서는 어떤 밀도든 누르는 영역을 44px 이상으로 유지 */
+@media (pointer: coarse), (max-width: 639px) {
+  :root {
+    --ctl-sm: 44px;
+  }
+  [data-density="compact"] {
+    --ctl-sm: 44px;
+    --ctl-md: 44px;
+    --ctl-lg: 48px;
+    --row-h: 52px;
+  }
+}
+
+/* ---------- 4. Tailwind v4 매핑 ---------- */
+/* 폰트: 값을 직접 넣는다(자기 참조 방지). static 이라 일반 CSS 에서도 var(--font-sans) 로 쓸 수 있다. */
+@theme static {
+  --font-sans:
+    "Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo",
+    "Malgun Gothic", system-ui, sans-serif;
+  --font-display: var(--font-sans); /* decisions.md 1번: Jua 채택 시 이 줄만 교체 */
+  --font-mono:
+    "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+@theme inline {
+  /* 색: bg-surface text-fg-muted border-border-strong bg-brand-600 text-type-food ... */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand: var(--brand-600);
+  --color-on-brand: var(--on-brand);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-focus: var(--focus);
+  --color-type-food: var(--type-food);
+  --color-type-cafe: var(--type-cafe);
+  --color-type-activity: var(--type-activity);
+  --color-type-attraction: var(--type-attraction);
+  --color-type-rest: var(--type-rest);
+  --color-on-type: var(--on-type);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-on-danger: var(--on-danger);
+  --color-overlay: var(--overlay);
+  --color-map-land: var(--map-land);
+  --color-map-water: var(--map-water);
+  --color-map-park: var(--map-park);
+  --color-map-road: var(--map-road);
+
+  /* 그라데이션은 랜딩 히어로 전용. bg-hero 로만 쓴다 (다른 곳에 쓰지 않는다) */
+  --background-image-hero: var(--hero-gradient);
+
+  /* radius: rounded-xs/sm/md/lg/pill 이 data-density 에 따라 바뀐다 (xl 이상은 Tailwind 기본 유지) */
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-pill: var(--r-pill);
+  --radius-btn: var(--r-btn);
+  --radius-chip: var(--r-chip);
+
+  /* 그림자: shadow-card / shadow-pop / shadow-btn */
+  --shadow-card: var(--sh-card);
+  --shadow-pop: var(--sh-pop);
+  --shadow-btn: var(--sh-btn);
+
+  /* 글자 크기: text-display text-h1 text-h2 text-h3 text-body-lg text-body text-cell text-caption text-label */
+  --text-display: clamp(2.25rem, 1.25rem + 4vw, 3.5rem);
+  --text-display--line-height: 1.15;
+  --text-display--letter-spacing: -0.02em;
+  --text-h1: clamp(1.75rem, 1.2rem + 2.2vw, 2.5rem);
+  --text-h1--line-height: 1.25;
+  --text-h1--letter-spacing: -0.015em;
+  --text-h2: clamp(1.375rem, 1rem + 1.5vw, 1.875rem);
+  --text-h2--line-height: 1.3;
+  --text-h2--letter-spacing: -0.01em;
+  --text-h3: 1.25rem;
+  --text-h3--line-height: 1.4;
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.7;
+  --text-body: var(--fs-body);
+  --text-body--line-height: var(--lh-body);
+  --text-cell: var(--fs-cell);
+  --text-cell--line-height: 1.4;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.5;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1.4;
+  --text-label--letter-spacing: 0.02em;
+
+  /* 모션: ease-out-soft / ease-inout-soft (duration 은 duration-(--dur-base) 로 참조) */
+  --ease-out-soft: var(--ease-out);
+  --ease-inout-soft: var(--ease-inout);
+}
+
+/* ---------- 5. 최소 베이스 (@layer base: 기존 unlayered body 규칙이 남아 있는 동안은 그쪽이 이긴다) ---------- */
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: var(--fw-heading);
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .tnum,
+  [data-density="compact"] td,
+  [data-density="compact"] .num {
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* LEGACY-COMPAT: remove in slice 3 -- start
+   위 새 토큰을 "지금 앱이 쓰는 값"으로 고정해 시각 변화를 0 으로 만든다. 이 블록을 지우면 P2 팔레트/radius/밀도/다크가 켜진다.
+   :root:root:root (0,3,0) 가 라이트/다크 블록(0,2,0)을 모두 이기므로 시스템이 다크여도 라이트로 보인다.
+   참고: 기존 :root 의 --radius-md/lg/xl(14/20/28px)이 Tailwind 테마 변수를 덮어써서 rounded-md/lg/xl 은 지금 14/20/28px 이다. */
+:root:root:root {
+  color-scheme: light;
+  --bg: #faf9f7;
+  --surface: #ffffff;
+  --surface-2: #f7f6f3;
+  --border: #e7e0d8;
+  --border-strong: #e7e0d8;
+  --fg: #1c1917;
+  --fg-muted: #57534e;
+  --brand-50: #fff7ed;
+  --brand-100: #ffedd5;
+  --brand-200: #fed7aa;
+  --brand-300: #fdba74;
+  --brand-400: #fb923c;
+  --brand-500: #f97316;
+  --brand-600: #ea580c;
+  --brand-700: #c2410c;
+  --brand-hover: #c2410c;
+  --on-brand: #ffffff;
+  --accent: #ec4899;
+  --on-accent: #ffffff;
+  --focus: #f97316;
+  --type-food: #ef4444;
+  --type-cafe: #f59e0b;
+  --type-activity: #8b5cf6;
+  --type-attraction: #06b6d4;
+  --type-rest: #22c55e;
+  --on-type: #ffffff;
+  --hero-gradient: none;
+  --shadow-rgb: 0 0 0;
+  --sh-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --sh-pop: 0 4px 8px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.1);
+  --sh-btn: none;
+  --sh-btn-active: none;
+  --r-xs: 0.125rem;
+  --r-sm: 0.25rem;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-btn: 999px;
+  --r-chip: 999px;
+  --bw: 1px;
+  --fs-body: 1rem;
+  --lh-body: 1.5;
+}
+@layer base {
+  /* 새 베이스의 제목 규칙을 slice 1 동안 되돌린다 (body 규칙은 아래 기존 unlayered body 가 이긴다) */
+  h1,
+  h2,
+  h3 {
+    font-family: inherit;
+    font-weight: inherit;
+    text-wrap: revert;
+  }
+}
+/* LEGACY-COMPAT: remove in slice 3 -- end */
+
+/* ── 기존(legacy) 정의: slice 2~4 에서 새 토큰으로 이전하며 제거 ── */
 :root {
   --background: #faf9f7;
   --foreground: #1c1917;
@@ -87,12 +521,6 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans-stack:
-    "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
-  --font-mono-stack:
-    "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  --font-sans: var(--font-sans-stack);
-  --font-mono: var(--font-mono-stack);
 }
 
 html {
@@ -102,7 +530,7 @@ html {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans-stack);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   word-break: keep-all;
