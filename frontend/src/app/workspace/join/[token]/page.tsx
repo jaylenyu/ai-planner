@@ -3,8 +3,10 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { AppCard } from '@/components/custom/app-card';
-import { PrimaryButton } from '@/components/custom/primary-button';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
 import { workspaceApi } from '@/lib/api';
 import { getToken } from '@/lib/auth';
 
@@ -41,30 +43,31 @@ export default function WorkspaceJoinPage() {
   }, [params.token, router]);
 
   return (
-    <main className="min-h-screen bg-[var(--background)] px-4 py-10">
+    <main id="main" className="min-h-screen bg-bg px-4 py-10">
       <div className="mx-auto max-w-xl">
-        <AppCard padding="lg" className="space-y-5">
-          <div>
-            <p className="text-sm font-semibold text-orange-600">초대 수락</p>
-            <h1 className="mt-1 text-2xl font-bold text-stone-900">
-              커플 플랜에 참여하는 중입니다
+        <Card className="grid gap-5">
+          <div className="grid gap-1">
+            <p className="text-caption font-bold text-brand-700">초대 수락</p>
+            <h1 className="text-h3 font-extrabold">
+              {error ? '커플 플랜에 참여하지 못했습니다' : '커플 플랜에 참여하는 중입니다'}
             </h1>
           </div>
-          {loading && <p className="text-sm text-stone-500">초대를 확인하는 중...</p>}
-          {error && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700">
-              {error}
-            </div>
+          {loading && (
+            <p role="status" className="flex items-center gap-2 text-body text-fg-muted">
+              <Spinner aria-hidden="true" />
+              초대를 확인하는 중...
+            </p>
           )}
-          <div className="flex gap-2">
-            <PrimaryButton asChild variant="outline" size="sm">
+          {error && <Alert variant="bad">{error}</Alert>}
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="ghost">
               <Link href="/workspace">커플 플랜으로 이동</Link>
-            </PrimaryButton>
-            <PrimaryButton asChild variant="outline" size="sm">
+            </Button>
+            <Button asChild variant="ghost">
               <Link href="/plan">일정으로 이동</Link>
-            </PrimaryButton>
+            </Button>
           </div>
-        </AppCard>
+        </Card>
       </div>
     </main>
   );
