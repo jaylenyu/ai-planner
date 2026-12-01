@@ -9,7 +9,12 @@
         "http://localhost:3000/terms"
       ],
       "numberOfRuns": 1,
-      "settings": { "preset": "desktop" }
+      "settings": {}
+    },
+    "assert": {
+      "assertions": {
+        "categories:accessibility": ["error", { "minScore": 0.9 }]
+      }
     },
     "upload": {
       "target": "filesystem",
@@ -17,4 +22,3 @@
     }
   }
 }
-
