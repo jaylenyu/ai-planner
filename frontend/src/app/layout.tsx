@@ -4,6 +4,7 @@ import Script from "next/script";
 import { AppChrome } from "@/components/providers/AppChrome";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { RouteScrollManager } from "@/components/providers/RouteScrollManager";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://date-planner.us";
@@ -76,8 +77,13 @@ export default async function RootLayout({
   };
 
   return (
-    <html lang="ko" className="h-full antialiased font-sans">
+    <html
+      lang="ko"
+      className="h-full antialiased font-sans"
+      suppressHydrationWarning
+    >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link rel="preconnect" href="https://oapi.map.naver.com" />
         <link rel="dns-prefetch" href="//oapi.map.naver.com" />
       </head>
