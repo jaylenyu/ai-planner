@@ -9,11 +9,12 @@ import type {
 } from '@tanstack/react-table';
 import { useMutation, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { ArrowRight, Check, Clock, Loader2, Lock } from 'lucide-react';
+import { ArrowRight, Check, Clock, Ellipsis, Loader2, Lock } from 'lucide-react';
 import { DataTable } from '@/components/custom/data-table';
 import { Badge, Chip } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/field';
 import { adminApi } from '@/lib/api';
 import type { AdminUserListResponse } from '@/lib/types';
@@ -142,7 +143,7 @@ export default function AdminUsersPage() {
               {row.original.email}
               <ArrowRight aria-hidden="true" className="size-3.5" />
             </Link>
-            <p className="max-w-56 truncate text-label text-fg-muted" title={row.original.id}>{row.original.id}</p>
+            <p className="max-w-28 truncate xl:max-w-44 text-label text-fg-muted" title={row.original.id}>{row.original.id}</p>
             <UserTags user={row.original} />
           </div>
         ),
@@ -152,7 +153,7 @@ export default function AdminUsersPage() {
         id: 'createdAt',
         header: '가입일',
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-fg-muted">
+          <span className="text-fg-muted xl:whitespace-nowrap">
             {new Date(row.original.createdAt).toLocaleDateString('ko-KR')}
           </span>
         ),
@@ -169,7 +170,7 @@ export default function AdminUsersPage() {
         id: 'provider',
         header: 'provider',
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-fg-muted">
+          <span className="text-fg-muted xl:whitespace-nowrap">
             {row.original.googleId
               ? 'Google'
               : row.original.kakaoId
@@ -196,7 +197,7 @@ export default function AdminUsersPage() {
           row.original.subscription ? (
             <SubscriptionBadge status={row.original.subscription.status} />
           ) : (
-            <span className="whitespace-nowrap text-fg-muted">-</span>
+            <span className="text-fg-muted xl:whitespace-nowrap">-</span>
           )
         ),
       },
@@ -206,7 +207,7 @@ export default function AdminUsersPage() {
         id: 'lastLoginAt',
         header: '최근 접속',
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-fg-muted">
+          <span className="text-fg-muted xl:whitespace-nowrap">
             {row.original.lastLoginAt
               ? new Date(row.original.lastLoginAt).toLocaleDateString('ko-KR')
               : '-'}
@@ -219,48 +220,17 @@ export default function AdminUsersPage() {
         enableSorting: false,
         enableHiding: false,
         cell: ({ row }) => {
-          const user = row.original;
-
           return (
-            <div className="flex gap-2 whitespace-nowrap">
-              <Button asChild variant="ghost" size="sm">
-                <Link href={`/admin/users/${user.id}`}>상세</Link>
-              </Button>
-              {!isReadOnlyAdmin && (
-                <>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={!canMutate || roleMutation.isPending}
-                    title={mutationDisabledReason}
-                    onClick={() =>
-                      void roleMutation.mutateAsync({
-                        id: user.id,
-                        role: user.role === 'ADMIN' ? 'USER' : 'ADMIN',
-                      })
-                    }
-                  >
-                    {user.role === 'ADMIN' ? 'USER로 변경' : 'ADMIN으로 변경'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={!canMutate || suspendMutation.isPending}
-                    title={mutationDisabledReason}
-                    onClick={() =>
-                      void suspendMutation.mutateAsync({
-                        id: user.id,
-                        suspended: !user.isSuspended,
-                      })
-                    }
-                  >
-                    {user.isSuspended ? '정지 해제' : '정지'}
-                  </Button>
-                </>
-              )}
-            </div>
+            <RowActions
+              user={row.original}
+              readOnly={isReadOnlyAdmin}
+              disabled={!canMutate}
+              reason={mutationDisabledReason}
+              rolePending={roleMutation.isPending}
+              suspendPending={suspendMutation.isPending}
+              onRole={(id, role) => void roleMutation.mutateAsync({ id, role })}
+              onSuspend={(id, suspended) => void suspendMutation.mutateAsync({ id, suspended })}
+            />
           );
         },
       },
@@ -356,7 +326,7 @@ export default function AdminUsersPage() {
               <Chip
                 key={id}
                 pressed={visible}
-                className="min-h-(--ctl-sm)"
+                className="min-h-(--ctl-sm) [font-size:0.8125rem]"
                 onClick={() =>
                   setColumnVisibility((prev) => ({
                     ...prev,
@@ -469,6 +439,69 @@ export default function AdminUsersPage() {
         </div>
       </Card>
     </div>
+  );
+}
+
+type RowActionsProps = {
+  user: AdminUserRow;
+  readOnly: boolean;
+  disabled: boolean;
+  reason?: string;
+  rolePending: boolean;
+  suspendPending: boolean;
+  onRole: (id: string, role: 'USER' | 'ADMIN') => void;
+  onSuspend: (id: string, suspended: boolean) => void;
+};
+
+/** xl 이상: 버튼을 2행 그리드로 모두 노출. 그보다 좁으면 상세 + 더보기(⋯) 다이얼로그로 접는다. 동작/제약은 동일. */
+function RowActions({ user, readOnly, disabled, reason, rolePending, suspendPending, onRole, onSuspend }: RowActionsProps) {
+  const [open, setOpen] = useState(false);
+  const roleLabel = user.role === 'ADMIN' ? 'USER로 변경' : 'ADMIN으로 변경';
+  const suspendLabel = user.isSuspended ? '정지 해제' : '정지';
+  const doSuspend = () => onSuspend(user.id, !user.isSuspended);
+  const doRole = () => onRole(user.id, user.role === 'ADMIN' ? 'USER' : 'ADMIN');
+  const detail = (
+    <Button asChild variant="ghost" size="sm">
+      <Link href={`/admin/users/${user.id}`}>상세</Link>
+    </Button>
+  );
+  if (readOnly) return <div className="whitespace-nowrap">{detail}</div>;
+  return (
+    <>
+      <div className="hidden w-38 grid-cols-2 gap-1.5 whitespace-nowrap xl:grid">
+        {detail}
+        <Button type="button" variant="ghost" size="sm" disabled={disabled || suspendPending} title={reason} onClick={doSuspend}>
+          {suspendLabel}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" className="col-span-2" disabled={disabled || rolePending} title={reason} onClick={doRole}>
+          {roleLabel}
+        </Button>
+      </div>
+      <div className="xl:hidden">
+        <Button type="button" variant="ghost" size="sm" iconOnly aria-label={`${user.email ?? user.id} 작업 더보기`} onClick={() => setOpen(true)}>
+          <Ellipsis aria-hidden="true" className="size-4" />
+        </Button>
+        <Dialog open={open} onOpenChange={setOpen} title={user.email ?? user.id} presentation="responsive">
+          <div className="grid gap-2">
+            <Button asChild variant="ghost" size="md">
+              <Link href={`/admin/users/${user.id}`}>상세</Link>
+            </Button>
+            <Button type="button" variant="ghost" size="md" disabled={disabled || suspendPending} title={reason} onClick={() => { doSuspend(); setOpen(false); }}>
+              {suspendLabel}
+            </Button>
+            <Button type="button" variant="ghost" size="md" disabled={disabled || rolePending} title={reason} onClick={() => { doRole(); setOpen(false); }}>
+              {roleLabel}
+            </Button>
+            {reason ? (
+              <p className="flex items-center gap-1.5 text-label text-fg-muted">
+                <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+                {reason}
+              </p>
+            ) : null}
+          </div>
+        </Dialog>
+      </div>
+    </>
   );
 }
 
