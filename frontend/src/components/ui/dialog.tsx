@@ -13,8 +13,9 @@ import { cn } from '@/lib/utils';
  *  - "dialog": 항상 가운데 카드
  *  - "responsive": 640px 미만에서는 바텀시트, 이상은 가운데 카드 (기본)
  *  - "sheet": 항상 하단 시트 (BottomSheet)
+ *  - "document": 긴 문서(약관 등). 640px 미만에서는 전체 화면, 이상은 넓은 카드. 본문만 스크롤된다.
  */
-export type DialogPresentation = 'dialog' | 'responsive' | 'sheet';
+export type DialogPresentation = 'dialog' | 'responsive' | 'sheet' | 'document';
 
 export interface DialogProps {
   open: boolean;
@@ -44,6 +45,9 @@ const sheetClasses =
 const centerClasses = 'm-auto w-full max-w-105 rounded-lg animate-dialog-in';
 const responsiveClasses =
   'max-sm:mt-auto max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:rounded-t-lg max-sm:pb-[max(var(--pad-card),env(safe-area-inset-bottom))] max-sm:animate-sheet-in sm:m-auto sm:w-full sm:max-w-105 sm:rounded-lg sm:animate-dialog-in';
+
+const documentClasses =
+  'open:flex open:flex-col max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0 max-sm:pt-[max(var(--pad-card),env(safe-area-inset-top))] max-sm:pb-[max(var(--pad-card),env(safe-area-inset-bottom))] max-sm:animate-sheet-in sm:m-auto sm:max-h-[min(88dvh,920px)] sm:w-full sm:max-w-190 sm:rounded-lg sm:animate-dialog-in';
 
 export function Dialog({
   open,
@@ -89,12 +93,13 @@ export function Dialog({
         presentation === 'sheet' && sheetClasses,
         presentation === 'dialog' && centerClasses,
         presentation === 'responsive' && responsiveClasses,
+        presentation === 'document' && documentClasses,
         className,
       )}
     >
       {open ? (
         <>
-          {presentation !== 'dialog' ? (
+          {presentation === 'dialog' || presentation === 'document' ? null : (
             <div
               aria-hidden="true"
               className={cn(
@@ -102,8 +107,8 @@ export function Dialog({
                 presentation === 'responsive' && 'sm:hidden',
               )}
             />
-          ) : null}
-          <div className="flex items-start justify-between gap-3">
+          )}
+          <div className="flex shrink-0 items-start justify-between gap-3">
             <h2 id={titleId} className="text-[1.125rem] font-extrabold text-balance">
               {title}
             </h2>
@@ -123,7 +128,11 @@ export function Dialog({
               {description}
             </p>
           ) : null}
-          {children ? <div className="mt-4">{children}</div> : null}
+          {children ? (
+            <div className={cn('mt-4', presentation === 'document' && 'min-h-0 flex-1 overflow-y-auto overscroll-contain')}>
+              {children}
+            </div>
+          ) : null}
           {footer ? (
             <div
               className={cn(

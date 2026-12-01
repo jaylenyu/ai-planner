@@ -4,7 +4,17 @@ import { useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { event } from '@/lib/ga4';
 import { authApi } from '@/lib/api';
-import { useAuthStore } from '../../../stores/authStore';
+import { useAuthStore } from '@/stores/authStore';
+import { Spinner } from '@/components/ui/spinner';
+
+function Processing() {
+  return (
+    <div role="status" className="grid justify-items-center gap-4 py-8 text-center">
+      <Spinner className="size-10 text-brand-600" />
+      <p className="text-[0.9375rem] text-fg-muted">로그인 처리 중...</p>
+    </div>
+  );
+}
 
 function CallbackHandler() {
   const router = useRouter();
@@ -34,26 +44,12 @@ function CallbackHandler() {
       });
   }, [router, searchParams]);
 
-  return (
-    <div className="flex min-h-screen items-center justify-center hero-pattern">
-      <div className="text-center">
-        <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-stone-200 border-t-orange-500" />
-        <p className="text-sm text-stone-500">로그인 처리 중...</p>
-      </div>
-    </div>
-  );
+  return <Processing />;
 }
 
 export default function AuthCallbackPage() {
   return (
-    <Suspense fallback={
-      <div className="flex min-h-screen items-center justify-center hero-pattern">
-        <div className="text-center">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-stone-200 border-t-orange-500" />
-          <p className="text-sm text-stone-500">로그인 처리 중...</p>
-        </div>
-      </div>
-    }>
+    <Suspense fallback={<Processing />}>
       <CallbackHandler />
     </Suspense>
   );

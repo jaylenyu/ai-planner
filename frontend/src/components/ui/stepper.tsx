@@ -10,16 +10,19 @@ export interface StepperProps extends React.HTMLAttributes<HTMLElement> {
   current: number;
   /** numbered: 번호 원(완료는 체크), bar: "n / N" + 분할 막대 */
   variant?: 'numbered' | 'bar';
+  /** 막대형 오른쪽 "n / N" 앞에 붙는 말 (예: "회원가입 2 / 4") */
+  prefix?: string;
 }
 
 /** 단계 표시. 현재 단계는 aria-current="step", 완료/예정은 텍스트로도 구분한다(sr-only). */
-export function Stepper({ steps, current, variant = 'numbered', className, ...props }: StepperProps) {
+export function Stepper({ steps, current, variant = 'numbered', prefix, className, ...props }: StepperProps) {
   if (variant === 'bar') {
     return (
       <nav aria-label="진행 단계" className={cn('grid gap-2', className)} {...props}>
         <p className="flex items-baseline justify-between text-caption font-bold">
           <span>{steps[current]}</span>
           <span className="tnum text-fg-muted">
+            {prefix ? `${prefix} ` : ''}
             {current + 1} / {steps.length}
           </span>
         </p>

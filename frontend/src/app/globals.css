@@ -987,3 +987,26 @@ select {
 .animate-scale-in-fast {
   animation: scaleIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
+/* ── 소셜 로그인 버튼 브랜드 색 (components/auth/OAuthButtonList 범위). 시스템 팔레트 밖이라 여기서만 정의 ── */
+.oauth-brand {
+  --g-bg: #ffffff;
+  --g-fg: #1f1f1f;
+  --g-bd: #747775;
+  --k-bg: #fee500;
+  --k-fg: #191919;
+  --n-bg: #03c75a;
+  --n-fg: #ffffff; /* 네이버 공식(흰 글자)은 대비 2.25:1. 어두운 글자로 바꾸려면 이 한 줄만 #0b1d12 로 */
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .oauth-brand {
+    --g-bg: #131314;
+    --g-fg: #e3e3e3;
+    --g-bd: #8e918f;
+  }
+}
+:root[data-theme="dark"] .oauth-brand {
+  --g-bg: #131314;
+  --g-fg: #e3e3e3;
+  --g-bd: #8e918f;
+}
