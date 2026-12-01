@@ -454,7 +454,7 @@ function SettingsContent() {
                           onError={() => setEmailCaptchaToken('')}
                           onExpire={() => setEmailCaptchaToken('')}
                           options={{
-                            theme: 'light',
+                            theme: 'auto',
                             refreshExpired: 'auto',
                             size: 'flexible',
                           }}
