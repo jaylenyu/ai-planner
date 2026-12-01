@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 
 export function AdminPageHeader({
   breadcrumb,
@@ -10,20 +10,14 @@ export function AdminPageHeader({
   description?: string;
 }) {
   return (
-    <div className="mb-8 rounded-[28px] border border-[var(--border-light)] bg-white/80 px-5 py-5 shadow-[var(--shadow-card)] backdrop-blur-sm sm:px-6">
-      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-stone-500">
+    <header className="min-w-0">
+      <div className="flex flex-wrap items-center gap-1 text-label text-fg-muted">
         <span>Admin</span>
-        <ArrowRight className="h-3 w-3" />
+        <ChevronRight aria-hidden="true" className="size-3" />
         <span>{breadcrumb}</span>
       </div>
-      <div className="mt-3">
-        <h1 className="text-2xl font-bold text-stone-900 sm:text-3xl">{title}</h1>
-        {description && (
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-stone-600">
-            {description}
-          </p>
-        )}
-      </div>
-    </div>
+      <h1 className="mt-1 text-[1.375rem] leading-tight font-(weight:--fw-heading) break-words">{title}</h1>
+      {description && <p className="mt-1 max-w-3xl text-body text-fg-muted">{description}</p>}
+    </header>
   );
 }

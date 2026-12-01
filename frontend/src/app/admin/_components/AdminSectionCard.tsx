@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AppCard } from '@/components/custom/app-card';
+import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
 export function AdminSectionCard({
@@ -18,17 +18,15 @@ export function AdminSectionCard({
   contentClassName?: string;
 }) {
   return (
-    <AppCard padding="lg" className={cn('space-y-5', className)}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <Card className={cn('grid gap-4', className)}>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold text-stone-900">{title}</h2>
-          {description ? (
-            <p className="mt-1 text-sm leading-6 text-stone-500">{description}</p>
-          ) : null}
+          <h2 className="text-[1rem] font-extrabold break-words">{title}</h2>
+          {description ? <p className="mt-0.5 text-caption text-fg-muted">{description}</p> : null}
         </div>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
-      <div className={cn('space-y-3', contentClassName)}>{children}</div>
-    </AppCard>
+      <div className={cn('grid min-w-0 gap-3', contentClassName)}>{children}</div>
+    </Card>
   );
 }
