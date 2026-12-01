@@ -56,11 +56,11 @@ export function Dialog({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100]">
+    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label={title}>
       <button
         type="button"
         aria-label="닫기"
-        className="absolute inset-0 animate-fade-in-fast bg-black/45 backdrop-blur-[1px]"
+        className="absolute inset-0 animate-fade-in-fast bg-overlay"
         onClick={() => onOpenChange(false)}
       />
       <div

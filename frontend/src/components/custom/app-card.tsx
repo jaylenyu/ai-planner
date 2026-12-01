@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
 type AppCardVariant = 'default' | 'sunken' | 'ghost' | 'brand-tint';
@@ -10,18 +11,19 @@ interface AppCardProps extends React.HTMLAttributes<HTMLDivElement> {
   hoverable?: boolean;
 }
 
+// 호환 래퍼: ui/card 로 위임한다. padding 은 기존 값을 유지한다(새 코드는 ui/card 의 --pad-card 를 쓴다).
 const paddingMap: Record<AppCardPadding, string> = {
-  none: '',
+  none: 'p-0',
   sm: 'p-4',
   md: 'p-5 sm:p-6',
   lg: 'p-5 sm:p-8',
 };
 
 const variantMap: Record<AppCardVariant, string> = {
-  default: 'app-card',
-  sunken: 'bg-[var(--surface-sunken)] border border-[var(--border-light)] rounded-[var(--radius-lg)]',
-  ghost: 'border border-[var(--border-light)] rounded-[var(--radius-lg)] bg-transparent',
-  'brand-tint': 'bg-section-brand-tint border border-orange-100/60 rounded-[var(--radius-lg)]',
+  default: '',
+  sunken: 'bg-surface-2 shadow-none',
+  ghost: 'bg-transparent shadow-none',
+  'brand-tint': 'bg-brand-50 border-brand-100 shadow-none',
 };
 
 export function AppCard({
@@ -33,17 +35,12 @@ export function AppCard({
   ...props
 }: AppCardProps) {
   return (
-    <div
-      className={cn(
-        variantMap[variant],
-        paddingMap[padding],
-        hoverable &&
-          'hover:shadow-[var(--shadow-card-hover)] hover:-translate-y-0.5 hover:border-[var(--border-default)] cursor-pointer',
-        className,
-      )}
+    <Card
+      interactive={hoverable}
+      className={cn(variantMap[variant], paddingMap[padding], className)}
       {...props}
     >
       {children}
-    </div>
+    </Card>
   );
 }
