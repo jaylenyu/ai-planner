@@ -56,6 +56,15 @@
 
   /* 오버레이 / 지도 */
   --overlay: rgb(35 25 20 / 0.42);
+  /* admin 차트: 카테고리 색 6개 + 격자·축. 색만으로 구분하지 않도록 선 스타일/마커/직접 라벨을 함께 쓴다. */
+  --chart-1: #a85862;
+  --chart-2: #5a6f86;
+  --chart-3: #b8893a;
+  --chart-4: #7b5a8c;
+  --chart-5: #4d8a82;
+  --chart-6: #8a7f78;
+  --chart-grid: var(--border);
+  --chart-axis: var(--fg-muted);
   --map-land: #f6f2ee;
   --map-water: #dbe8ec;
   --map-park: #e4ecd7;
@@ -150,6 +159,12 @@
     --danger-bg: #3a1c23;
     --on-danger: #2b0f0f;
     --overlay: rgb(0 0 0 / 0.6);
+  --chart-1: #e4a0a6;
+  --chart-2: #9bb0c8;
+  --chart-3: #e0b865;
+  --chart-4: #bf9ad0;
+  --chart-5: #86c4ba;
+  --chart-6: #b3a69d;
     --map-land: #26201c;
     --map-water: #1e2f36;
     --map-park: #232c21;
@@ -194,6 +209,12 @@
   --danger-bg: #3a1c23;
   --on-danger: #2b0f0f;
   --overlay: rgb(0 0 0 / 0.6);
+  --chart-1: #e4a0a6;
+  --chart-2: #9bb0c8;
+  --chart-3: #e0b865;
+  --chart-4: #bf9ad0;
+  --chart-5: #86c4ba;
+  --chart-6: #b3a69d;
   --map-land: #26201c;
   --map-water: #1e2f36;
   --map-park: #232c21;
@@ -289,6 +310,12 @@
   --color-danger-bg: var(--danger-bg);
   --color-on-danger: var(--on-danger);
   --color-overlay: var(--overlay);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
   --color-map-land: var(--map-land);
   --color-map-water: var(--map-water);
   --color-map-park: var(--map-park);

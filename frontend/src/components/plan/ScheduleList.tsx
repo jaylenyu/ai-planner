@@ -14,6 +14,8 @@ interface ScheduleListProps {
   /** 카드를 누르면 지도와 같은 선택 상태를 바꾼다. */
   onSelect?: (order: number | null) => void;
   onOpenPlace?: (item: PlanItem) => void;
+  /** 주면 카드 아래 동작 영역을 직접 그린다(상세 화면의 수정/삭제). onOpenPlace 보다 우선한다. */
+  renderActions?: (item: PlanItem) => React.ReactNode;
 }
 
 const SOURCE_LABEL: Record<NonNullable<PlanItem["source"]>, string> = {
@@ -69,7 +71,7 @@ export function PlanSummaryCard({
   );
 }
 
-export function ScheduleList({ items, selectedOrder, onSelect, onOpenPlace }: ScheduleListProps) {
+export function ScheduleList({ items, selectedOrder, onSelect, onOpenPlace, renderActions }: ScheduleListProps) {
   return (
     <Timeline aria-label="일정 목록" className="min-w-0">
       {items.flatMap((item, idx) => {
@@ -105,7 +107,9 @@ export function ScheduleList({ items, selectedOrder, onSelect, onOpenPlace }: Sc
               ) : undefined
             }
             actions={
-              onOpenPlace ? (
+              renderActions ? (
+                renderActions(item)
+              ) : onOpenPlace ? (
                 <Button type="button" variant="ghost" size="sm" onClick={() => onOpenPlace(item)}>
                   <ExternalLink aria-hidden="true" className="size-4" />
                   네이버 지도에서 열기
