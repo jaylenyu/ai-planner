@@ -723,12 +723,6 @@ body {
   -webkit-backdrop-filter: blur(12px);
 }
 
-/* Focus ring style */
-input:focus,
-textarea:focus {
-  outline: none;
-}
-
 /* Pill scroll container */
 .pill-scroll {
   scrollbar-width: none;
