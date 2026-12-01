@@ -24,12 +24,19 @@ export function SuccessStep({
   useEffect(() => {
     if (confettiFiredRef.current) return;
     confettiFiredRef.current = true;
+    // 움직임 줄이기를 켠 사용자에게는 보여주지 않는다
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // 팔레트 토큰에서 읽어 라이트/다크 모두 맞춘다 (canvas-confetti 는 CSS 변수를 못 읽는다)
+    const styles = getComputedStyle(document.documentElement);
+    const colors = ["--brand-300", "--brand-500", "--accent", "--brand-200"]
+      .map((name) => styles.getPropertyValue(name).trim())
+      .filter(Boolean);
     void confetti({
       particleCount: 130,
       spread: 80,
       startVelocity: 34,
       origin: { y: 0.65 },
-      colors: ["#f97316", "#fb7185", "#f59e0b", "#ffffff"],
+      colors,
     });
   }, []);
 
