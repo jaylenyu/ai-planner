@@ -1,301 +1,237 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Bell, Calendar, Settings, Users } from 'lucide-react';
-import { AppCard } from '@/components/custom/app-card';
-import { PrimaryButton } from '@/components/custom/primary-button';
-import { ConfirmDialog } from '@/components/custom/ConfirmDialog';
-import { Dialog } from '@/components/custom/dialog';
+import { Bell, Calendar, SlidersHorizontal, Users } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useMe } from '@/hooks/useMe';
 import { useSubscriptionStatus } from '@/hooks/useSubscriptionStatus';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useNotifications } from '@/hooks/useNotifications';
 import { usePlanList } from '@/hooks/usePlanList';
-import { billingApi } from '@/lib/api';
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
-}
+import { CancelSubscriptionDialogs, useSubscriptionActions } from '@/components/subscription/CancelSubscription';
+import { formatDate, planName, subscriptionView } from '@/components/subscription/labels';
+import { notificationIcon, notificationLabel, notificationSummary } from '@/components/notification/meta';
 
 function SkeletonCard({ rows = 3 }: { rows?: number }) {
   return (
-    <AppCard padding="md" className="space-y-3 animate-pulse">
-      <div className="h-4 w-1/3 rounded-full bg-stone-200" />
+    <Card aria-busy="true" className="grid gap-3">
+      <span className="sr-only">불러오는 중</span>
+      <Skeleton className="h-4 w-1/3" />
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="h-3 rounded-full bg-stone-100" />
+        <Skeleton key={i} className="h-3" />
       ))}
-    </AppCard>
+    </Card>
+  );
+}
+
+function CardHeading({ icon: Icon, children }: { icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>; children: React.ReactNode }) {
+  return (
+    <CardTitle className="flex items-center gap-2">
+      {Icon ? <Icon aria-hidden="true" className="size-4.5 text-brand-700" /> : null}
+      {children}
+    </CardTitle>
   );
 }
 
 function MypageContent() {
-  const router = useRouter();
   const { data: me, isLoading: meLoading } = useMe();
   const { status: subStatus, loading: subLoading, refetch } = useSubscriptionStatus();
   const { workspace, loading: wsLoading } = useWorkspace();
   const { items: notifications, loading: notiLoading } = useNotifications();
   const { plans, loading: plansLoading } = usePlanList('personal');
+  const actions = useSubscriptionActions(subStatus, refetch);
 
   const recentPlans = plans?.slice(0, 3) ?? [];
-
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [cancelLoading, setCancelLoading] = useState(false);
-  const [cancelSuccessOpen, setCancelSuccessOpen] = useState(false);
-  const [cancelledUntil, setCancelledUntil] = useState<string | null>(null);
-  const [resubscribeLoading, setResubscribeLoading] = useState(false);
-
-  const handleResubscribe = async () => {
-    setResubscribeLoading(true);
-    try {
-      await billingApi.resubscribe();
-      await refetch();
-    } finally {
-      setResubscribeLoading(false);
-    }
-  };
-
-  const handleCancelSubscription = async () => {
-    setCancelLoading(true);
-    try {
-      const endDate = subStatus?.subscription.currentPeriodEnd ?? null;
-      await billingApi.cancel();
-      await refetch();
-      setCancelledUntil(endDate);
-      setCancelOpen(false);
-      setCancelSuccessOpen(true);
-    } finally {
-      setCancelLoading(false);
-    }
-  };
+  const view = subscriptionView(subStatus);
 
   return (
-    <div className="bg-[var(--background)]">
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-stone-900">마이페이지</h1>
-        </div>
+    <div data-density="compact" className="bg-bg">
+      <main id="main" className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+        <h1 className="mb-6 text-h2 font-extrabold">마이페이지</h1>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           {/* 계정 요약 */}
           {meLoading ? (
             <SkeletonCard />
           ) : (
-            <AppCard padding="md" className="space-y-4">
+            <Card className="grid content-start gap-4">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">계정</p>
-                  <p className="mt-1 text-base font-bold text-stone-900 break-all">{me?.nickname ?? '-'}</p>
-                  <p className="mt-0.5 text-sm text-stone-500 break-all">
-                    {me?.email ?? '이메일 미등록'}
-                  </p>
+                <div className="min-w-0">
+                  <CardHeading>계정</CardHeading>
+                  <p className="mt-2 text-body font-bold break-all">{me?.nickname ?? '-'}</p>
+                  <p className="text-body break-all text-fg-muted">{me?.email ?? '이메일 미등록'}</p>
                 </div>
-                <PrimaryButton
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => router.push('/settings')}
-                >
-                  <Settings className="h-4 w-4" />
-                  설정
-                </PrimaryButton>
+                <Button asChild variant="ghost" size="sm" className="shrink-0">
+                  <Link href="/settings">
+                    <SlidersHorizontal aria-hidden="true" className="size-4" />
+                    설정
+                  </Link>
+                </Button>
               </div>
-              <div className="space-y-1 text-sm text-stone-600">
+              <div className="grid gap-1 text-body text-fg-muted">
                 <p>가입일 {me?.createdAt ? formatDate(me.createdAt) : '-'}</p>
                 <p>마지막 로그인 {me?.lastLoginAt ? formatDate(me.lastLoginAt) : '정보 없음'}</p>
               </div>
-            </AppCard>
+            </Card>
           )}
 
           {/* 구독 카드 */}
           {subLoading ? (
             <SkeletonCard />
           ) : (
-            <AppCard padding="md" className="space-y-4">
+            <Card className="grid content-start gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">구독</p>
-                <p className="mt-1 text-base font-bold text-stone-900">
-                  {subStatus?.subscription.planCode ?? '무료 플랜'}
-                </p>
+                <CardHeading>구독</CardHeading>
+                <p className="mt-2 text-body font-bold">{planName(subStatus)}</p>
               </div>
-              <div className="space-y-1 text-sm text-stone-600">
-                <p>
-                  상태:{' '}
-                  <span className="font-medium text-stone-800">
-                    {subStatus?.hasAccess && subStatus.subscription.cancelledAt
-                      ? '취소됨 (기간 만료 전)'
-                      : subStatus?.hasAccess
-                        ? '활성'
-                        : '비활성'}
-                  </span>
+              <div className="grid gap-1.5 text-body text-fg-muted">
+                <p className="flex flex-wrap items-center gap-2">
+                  <span>상태</span>
+                  {view === 'cancelled' ? (
+                    <Badge variant="warn">취소됨 (기간 만료 전)</Badge>
+                  ) : view === 'grace' ? (
+                    <Badge variant="warn">유예 기간</Badge>
+                  ) : view === 'active' ? (
+                    <Badge variant="ok">활성</Badge>
+                  ) : (
+                    <Badge variant="neutral">비활성</Badge>
+                  )}
                 </p>
                 {subStatus?.subscription.currentPeriodEnd && (
                   <p>
-                    {subStatus.subscription.cancelledAt ? '이용 가능 기간' : '다음 결제일'}{' '}
-                    {formatDate(subStatus.subscription.currentPeriodEnd)}
+                    {view === 'cancelled' ? '이용 가능 기간' : '다음 결제일'}{' '}
+                    <span className="tnum">{formatDate(subStatus.subscription.currentPeriodEnd)}</span>
                   </p>
                 )}
               </div>
-              {subStatus?.hasAccess && subStatus.subscription.cancelledAt ? (
-                <PrimaryButton
+              {view === 'cancelled' ? (
+                <Button
                   type="button"
-                  variant="brand"
                   size="sm"
-                  loading={resubscribeLoading}
-                  onClick={() => void handleResubscribe()}
+                  className="justify-self-start"
+                  loading={actions.resubscribeLoading}
+                  onClick={() => void actions.handleResubscribe()}
                 >
                   다시 구독하기
-                </PrimaryButton>
-              ) : subStatus?.hasAccess ? (
-                <PrimaryButton
+                </Button>
+              ) : view !== 'none' ? (
+                <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
-                  onClick={() => setCancelOpen(true)}
+                  className="justify-self-start"
+                  onClick={() => actions.setCancelOpen(true)}
                 >
                   구독 취소
-                </PrimaryButton>
+                </Button>
               ) : (
-                <Link href="/subscribe">
-                  <PrimaryButton type="button" variant="brand" size="sm">
-                    구독 관리
-                  </PrimaryButton>
-                </Link>
+                <Button asChild size="sm" className="justify-self-start">
+                  <Link href="/subscribe">구독 관리</Link>
+                </Button>
               )}
-            </AppCard>
+            </Card>
           )}
 
           {/* 커플 플랜 카드 */}
           {wsLoading ? (
             <SkeletonCard />
           ) : (
-            <AppCard padding="md" className="space-y-4">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-violet-500" />
-                <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">커플 플랜</p>
-              </div>
+            <Card className="grid content-start gap-4">
+              <CardHeading icon={Users}>커플 플랜</CardHeading>
               {workspace ? (
-                <div className="space-y-1 text-sm text-stone-700">
-                  <p className="font-semibold text-stone-900">{workspace.name}</p>
-                  <p>멤버 {workspace.members.length}명</p>
+                <div className="grid gap-1 text-body">
+                  <p className="font-bold">{workspace.name}</p>
+                  <p className="text-fg-muted">멤버 {workspace.members.length}명</p>
                   {workspace.members
                     .filter((m) => m.role !== 'owner')
                     .slice(0, 1)
                     .map((m) => (
-                      <p key={m.id} className="text-stone-500">파트너: {m.user.nickname}</p>
+                      <p key={m.id} className="text-fg-muted">
+                        파트너: {m.user.nickname}
+                      </p>
                     ))}
                 </div>
               ) : (
-                <p className="text-sm text-stone-500">파트너 없음</p>
+                <p className="text-body text-fg-muted">파트너 없음</p>
               )}
-              <Link href="/workspace/settings">
-                <PrimaryButton type="button" variant="outline" size="sm">
-                  공유설정
-                </PrimaryButton>
-              </Link>
-            </AppCard>
+              <Button asChild variant="ghost" size="sm" className="justify-self-start">
+                <Link href="/workspace/settings">공유설정</Link>
+              </Button>
+            </Card>
           )}
 
           {/* 알림 카드 */}
           {notiLoading ? (
             <SkeletonCard />
           ) : (
-            <AppCard padding="md" className="space-y-4">
-              <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-orange-500" />
-                <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">알림</p>
-              </div>
+            <Card className="grid content-start gap-3">
+              <CardHeading icon={Bell}>알림</CardHeading>
               {notifications.length === 0 ? (
-                <p className="text-sm text-stone-500">읽지 않은 알림이 없습니다.</p>
+                <p className="text-body text-fg-muted">읽지 않은 알림이 없습니다.</p>
               ) : (
-                <div className="space-y-2">
-                  <p className="text-sm font-semibold text-stone-900">
-                    읽지 않은 알림 {notifications.length}개
-                  </p>
-                  {notifications.slice(0, 3).map((n) => (
-                    <div key={n.id} className="rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
-                      {n.type}
-                    </div>
-                  ))}
+                <div className="grid gap-2">
+                  <p className="text-body font-bold">읽지 않은 알림 {notifications.length}개</p>
+                  <ul className="divide-y divide-border">
+                    {notifications.slice(0, 3).map((n) => {
+                      const Icon = notificationIcon(n.type);
+                      return (
+                        <li key={n.id} className="flex min-w-0 items-center gap-2 py-2 text-body">
+                          <Icon aria-hidden="true" className="size-4 shrink-0 text-brand-700" />
+                          <span className="shrink-0 font-bold">{notificationLabel(n.type)}</span>
+                          <span className="truncate text-fg-muted">{notificationSummary(n.payload)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
               )}
-            </AppCard>
+            </Card>
           )}
 
           {/* 최근 일정 */}
-          <AppCard padding="md" className="space-y-4 sm:col-span-2">
+          <Card className="grid content-start gap-3 sm:col-span-2">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-orange-500" />
-                <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">최근 일정</p>
-              </div>
+              <CardHeading icon={Calendar}>최근 일정</CardHeading>
               <Link
                 href="/library"
-                className="text-xs font-medium text-orange-600 hover:text-orange-700 transition-colors"
+                className="inline-flex min-h-11 items-center text-caption font-bold text-brand-700 underline underline-offset-2 hover:text-brand-600"
               >
                 보관함 전체 보기
               </Link>
             </div>
             {plansLoading ? (
-              <div className="space-y-2 animate-pulse">
+              <div aria-busy="true" className="grid gap-2">
+                <span className="sr-only">불러오는 중</span>
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-10 rounded-xl bg-stone-100" />
+                  <Skeleton key={i} className="h-12" />
                 ))}
               </div>
             ) : recentPlans.length === 0 ? (
-              <p className="text-sm text-stone-500">저장된 일정이 없습니다.</p>
+              <p className="text-body text-fg-muted">저장된 일정이 없습니다.</p>
             ) : (
-              <div className="space-y-2">
+              <ul className="divide-y divide-border overflow-hidden rounded-md border-(length:--bw) border-border">
                 {recentPlans.map((plan) => (
-                  <Link key={plan.id} href={`/library/plans/${plan.id}`}>
-                    <div className="rounded-xl border border-stone-100 bg-stone-50 px-4 py-3 text-sm text-stone-700 hover:bg-stone-100 transition-colors cursor-pointer">
-                      <p className="font-medium text-stone-900 truncate">{plan.summary ?? plan.rawInput}</p>
-                      <p className="text-xs text-stone-500 mt-0.5">{formatDate(plan.createdAt)}</p>
-                    </div>
-                  </Link>
+                  <li key={plan.id}>
+                    <Link
+                      href={`/library/plans/${plan.id}`}
+                      className="block min-h-11 bg-surface px-4 py-3 text-body no-underline transition-colors hover:bg-surface-2"
+                    >
+                      <p className="truncate font-bold">{plan.summary ?? plan.rawInput}</p>
+                      <p className="tnum mt-0.5 text-caption text-fg-muted">{formatDate(plan.createdAt)}</p>
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-          </AppCard>
+          </Card>
         </div>
       </main>
 
-      <ConfirmDialog
-        open={cancelOpen}
-        onOpenChange={setCancelOpen}
-        title="구독을 취소할까요?"
-        description="취소 후에도 현재 결제 기간이 끝날 때까지 서비스를 이용할 수 있습니다."
-        confirmLabel="구독 취소"
-        cancelLabel="돌아가기"
-        destructive
-        loading={cancelLoading}
-        onConfirm={() => void handleCancelSubscription()}
-      />
-
-      <Dialog
-        open={cancelSuccessOpen}
-        onOpenChange={setCancelSuccessOpen}
-        title="구독이 취소되었습니다"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-stone-600">
-            {cancelledUntil
-              ? `${formatDate(cancelledUntil)}까지 서비스를 계속 이용하실 수 있습니다.`
-              : '구독이 정상적으로 취소되었습니다.'}
-          </p>
-          <div className="flex justify-end">
-            <PrimaryButton
-              type="button"
-              variant="brand"
-              size="sm"
-              onClick={() => setCancelSuccessOpen(false)}
-            >
-              확인
-            </PrimaryButton>
-          </div>
-        </div>
-      </Dialog>
+      <CancelSubscriptionDialogs actions={actions} />
     </div>
   );
 }
