@@ -4,7 +4,10 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { api } from '../../../lib/api';
-import { AppLogo } from '@/components/custom/AppLogo';
+import { AuthHeading, AuthHeroIcon, authLinkClass } from '@/components/auth/AuthShell';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/field';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -27,70 +30,46 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center hero-pattern">
-      <div className="w-full max-w-md mx-4 animate-fade-in-up">
-        <div className="text-center mb-8">
-          <AppLogo size="lg" href="/login" className="justify-center" />
+    <>
+      {sent ? (
+        <div className="grid justify-items-center gap-4 text-center">
+          <AuthHeroIcon tone="success">
+            <Check />
+          </AuthHeroIcon>
+          <h1 className="text-[1.5rem] font-extrabold tracking-tight">이메일을 전송했습니다</h1>
+          <p className="text-[0.9375rem] text-fg-muted">
+            <span className="font-bold break-all text-fg">{email}</span>로 비밀번호 재설정 링크를 보냈어요.
+            <br />
+            메일함을 확인해주세요. (1시간 내 유효)
+          </p>
         </div>
+      ) : (
+        <>
+          <AuthHeading title="비밀번호 재설정" description="가입한 이메일 주소를 입력하면 재설정 링크를 보내드려요." />
+          <form onSubmit={handleSubmit} className="grid gap-5">
+            <Field label="이메일">
+              <Input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="example@email.com"
+                required
+              />
+            </Field>
+            {error && <Alert variant="bad">{error}</Alert>}
+            <Button type="submit" size="lg" loading={loading} className="w-full">
+              {loading ? '전송 중...' : '재설정 링크 보내기'}
+            </Button>
+          </form>
+        </>
+      )}
 
-        <div className="rounded-3xl bg-white p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
-          {sent ? (
-            <div className="text-center py-4">
-              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-50">
-                <Check className="h-7 w-7 text-green-500" aria-hidden="true" />
-              </div>
-              <h2 className="text-lg font-bold text-stone-900 mb-2">이메일을 전송했습니다</h2>
-              <p className="text-sm text-stone-500">
-                <span className="font-medium text-stone-700">{email}</span>로 비밀번호 재설정 링크를 보냈어요.<br />
-                메일함을 확인해주세요. (1시간 내 유효)
-              </p>
-              <Link href="/login" className="mt-6 inline-block text-sm font-semibold text-orange-600 hover:text-orange-700 transition-colors">
-                로그인으로 돌아가기
-              </Link>
-            </div>
-          ) : (
-            <>
-              <h1 className="mb-2 text-xl font-bold text-stone-900">비밀번호 재설정</h1>
-              <p className="mb-6 text-sm text-stone-500">가입한 이메일 주소를 입력하면 재설정 링크를 보내드려요.</p>
-              <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-                <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-stone-700">이메일</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="example@email.com"
-                    required
-                    className="w-full rounded-2xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-sm text-stone-800 placeholder-stone-400 outline-none focus:bg-white focus:border-orange-300 focus:ring-4 focus:ring-orange-100 transition-all duration-300"
-                  />
-                </div>
-                {error && (
-                  <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600">
-                    {error}
-                  </div>
-                )}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className={`flex w-full items-center justify-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium shadow-sm transition-all duration-200 ${
-                    loading
-                      ? 'bg-gradient-to-br from-orange-400 to-pink-400 text-white opacity-70 cursor-not-allowed'
-                      : 'bg-gradient-to-br from-orange-500 to-pink-500 text-white hover:shadow-lg hover:from-orange-600 hover:to-pink-600 active:opacity-95'
-                  }`}
-                >
-                  {loading ? '전송 중...' : '재설정 링크 보내기'}
-                </button>
-              </form>
-            </>
-          )}
-        </div>
-
-        <p className="mt-6 text-center text-sm text-stone-500">
-          <Link href="/login" className="font-semibold text-orange-600 hover:text-orange-700 underline underline-offset-2 transition-colors">
-            로그인으로 돌아가기
-          </Link>
-        </p>
-      </div>
-    </div>
+      <p className="mt-6 text-center text-[0.9375rem]">
+        <Link href="/login" className={authLinkClass}>
+          로그인으로 돌아가기
+        </Link>
+      </p>
+    </>
   );
 }

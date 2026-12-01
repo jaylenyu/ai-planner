@@ -12,7 +12,6 @@ import confetti from "canvas-confetti";
 import { LegalPolicyDialog } from "@/components/legal/LegalPolicyDialog";
 import { Spinner } from "@/components/custom/Spinner";
 import { OAuthButtonList } from "../../../components/auth/OAuthButtonList";
-import { AppLogo } from "@/components/custom/AppLogo";
 import { authApi } from "../../../lib/api";
 import { event } from "../../../lib/ga4";
 import { useAuthStore } from "../../../stores/authStore";
@@ -571,17 +570,9 @@ function RegisterPageContent() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center hero-pattern">
-      <div className="w-full max-w-md mx-4">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <AppLogo size="lg" className="justify-center" />
-          <p className="mt-2 text-sm text-stone-500">
-            나만의 일정을 만들어보세요
-          </p>
-        </div>
-
-        <div className="rounded-3xl bg-white p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
+    <div>
+      <div>
+        <div>
           {step !== 5 && <StepIndicator step={step} />}
 
           {step === 5 && (
