@@ -326,7 +326,7 @@ export default function AdminUsersPage() {
               <Chip
                 key={id}
                 pressed={visible}
-                className="min-h-(--ctl-sm) [font-size:0.8125rem]"
+                className="min-h-(--ctl-sm)"
                 onClick={() =>
                   setColumnVisibility((prev) => ({
                     ...prev,
