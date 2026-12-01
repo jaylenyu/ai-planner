@@ -701,17 +701,10 @@
   --radius-lg: var(--r-lg);
   --radius-pill: var(--r-pill);
 
-  /* 그라데이션 폐기: 단색 */
-  --gradient-brand: var(--brand-600);
-  --gradient-brand-subtle: var(--brand-50);
-
   --font-size-display: var(--text-display);
   --font-size-h1: var(--text-h1);
   --font-size-h2: var(--text-h2);
   --font-size-label: 0.75rem;
-  --letter-spacing-label: 0.02em;
-  --space-section: clamp(5rem, 8vw, 8rem);
-  --space-section-inner: clamp(3rem, 5vw, 5rem);
 }
 
 @theme inline {
@@ -924,7 +917,7 @@ select {
 .label-eyebrow {
   font-size: var(--font-size-label);
   font-weight: 700;
-  letter-spacing: var(--letter-spacing-label);
+  letter-spacing: 0.14em;
   color: var(--brand-700);
 }
 
@@ -960,18 +953,8 @@ select {
 .bg-section-alt {
   background: var(--surface-2);
 }
-.bg-section-brand-tint {
-  background: var(--brand-50);
-}
 .text-balance {
   text-wrap: balance;
-}
-
-.metric-value {
-  font-size: clamp(2rem, 4vw, 3rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1;
 }
 
 .timeline-line {
