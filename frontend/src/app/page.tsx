@@ -11,10 +11,11 @@ import {
   Sparkles,
   Timer,
 } from "lucide-react";
-import { PrimaryButton } from "@/components/custom/primary-button";
-import { AppCard } from "@/components/custom/app-card";
+import { Button } from "@/components/ui/button";
 import { SectionLayout } from "@/components/custom/section-layout";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DemoPanel, type DemoItem } from "@/components/landing/demo-panel";
+import { StepList } from "@/components/landing/step-list";
+import { SpecList } from "@/components/landing/spec-list";
 
 // ── Static data ────────────────────────────────────────────────────────────────
 
@@ -23,22 +24,16 @@ const features = [
     title: "자연어 일정 생성",
     body: "한 줄 입력만 남기면 AI가 장소와 흐름을 읽고 바로 데이트 코스와 여행 일정을 제안합니다.",
     icon: MessageCircle,
-    color: "text-orange-500",
-    bg: "bg-orange-50",
   },
   {
     title: "시간 흐름 + 동선 최적화",
     body: "점심, 카페, 저녁, 산책 같은 흐름과 이동 시간을 함께 고려해 자연스러운 코스를 만듭니다.",
     icon: MapIcon,
-    color: "text-pink-500",
-    bg: "bg-pink-50",
   },
   {
     title: "보관함과 커플 공유",
     body: "저장한 일정을 보관함에서 관리하고, 커플 플랜으로 공유 일정과 메모를 함께 쓸 수 있습니다.",
     icon: Compass,
-    color: "text-violet-500",
-    bg: "bg-violet-50",
   },
 ];
 
@@ -49,12 +44,16 @@ const stats = [
     detail: "자연어로 바로 시작",
   },
   { label: "기본 관리", value: "무료", detail: "보관함 · 카테고리 · 삭제" },
-  { label: "공유 기능", value: MONTHLY_AMOUNT_DISPLAY, detail: "파트너 초대 · 메모 · 수정" },
+  {
+    label: "공유 기능",
+    value: MONTHLY_AMOUNT_DISPLAY,
+    detail: "파트너 초대 · 메모 · 수정",
+    paid: true,
+  },
 ];
 
 const steps = [
   {
-    key: "ideate",
     num: "01",
     label: "아이디어",
     title: "상황만 말하면 됩니다",
@@ -62,7 +61,6 @@ const steps = [
       '"이번 주말 홍대에서 6시간 데이트"처럼 한 줄만 남기면 AI가 자동으로 키워드를 추출하고 후보 장소를 탐색합니다.',
   },
   {
-    key: "refine",
     num: "02",
     label: "다듬기",
     title: "보관함에 저장하고 다듬기",
@@ -70,7 +68,6 @@ const steps = [
       "생성된 일정은 보관함에 저장되고, 상세 페이지에서 카테고리 분류와 장소 추가·수정·삭제까지 이어서 할 수 있습니다.",
   },
   {
-    key: "share",
     num: "03",
     label: "공유",
     title: "파트너와 함께 관리하기",
@@ -79,12 +76,18 @@ const steps = [
   },
 ];
 
-const previewItems = [
-  { time: "11:00", name: "먼데이투선데이 브런치", dot: "bg-red-400" },
-  { time: "13:00", name: "아트하우스 전시 관람", dot: "bg-cyan-400" },
-  { time: "15:30", name: "뚝섬 한강 피크닉", dot: "bg-emerald-400" },
-  { time: "18:00", name: "루프탑 와인바", dot: "bg-violet-400" },
+const previewItems: DemoItem[] = [
+  { time: "11:00", name: "먼데이투선데이 브런치", type: "food" },
+  { time: "13:00", name: "아트하우스 전시 관람", type: "attraction" },
+  { time: "15:30", name: "뚝섬 한강 피크닉", type: "rest" },
+  { time: "18:00", name: "루프탑 와인바", type: "food" },
 ];
+
+const demoNotes = [
+  { icon: "spark", text: "AI가 키워드를 추출하고 후보 장소를 탐색" },
+  { icon: "pin", text: "NAVER 데이터 연동" },
+  { icon: "clock", text: "시간표 자동 조정" },
+] as const;
 
 // ── Page ───────────────────────────────────────────────────────────────────────
 
@@ -96,217 +99,132 @@ export default async function Home() {
   }
 
   return (
-    <div
-      className="min-h-screen bg-white"
-      style={{ color: "var(--text-primary)" }}
-    >
+    <div className="min-h-screen bg-bg text-fg break-keep">
       <main id="main">
         {/* ── HERO ── */}
         <section
-          className="relative overflow-hidden hero-pattern"
+          className="bg-hero border-b-(length:--bw) border-border"
           aria-labelledby="hero-heading"
         >
-          <div className="mx-auto flex max-w-6xl flex-col items-center gap-12 px-4 sm:px-6 py-20 lg:flex-row lg:gap-16 lg:py-28">
-            {/* Copy */}
-            <div className="flex-1 space-y-8 animate-fade-in-up">
-              <p className="label-eyebrow">AI itinerary platform</p>
-              <h1
-                id="hero-heading"
-                className="text-balance font-extrabold leading-[1.1] tracking-tight"
-                style={{
-                  fontSize: "var(--font-size-display)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                대화 한 번으로
-                <br />
-                <span className="text-gradient">완벽한 코스</span>가<br />
-                완성됩니다.
-              </h1>
-              <p
-                className="max-w-md text-base leading-relaxed sm:text-lg"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                자연어 입력 → 일정 생성 → 보관함 정리 → 커플 플랜 공유까지 한
-                번에. 데이트 코스와 당일치기 여행을 더 빠르게 정리할 수
-                있습니다.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <PrimaryButton asChild variant="brand" size="lg">
-                  <Link href="/register">
-                    지금 무료 체험
-                    <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
-                  </Link>
-                </PrimaryButton>
-                <PrimaryButton asChild variant="outline" size="lg">
-                  <Link href="/login">로그인하고 시작하기</Link>
-                </PrimaryButton>
-              </div>
-              <ul
-                className="flex flex-wrap gap-5 text-sm"
-                style={{ color: "var(--text-tertiary)" }}
-              >
-                <li className="flex items-center gap-1.5">
-                  <Sparkles
-                    className="h-3.5 w-3.5 text-orange-400"
-                    aria-hidden="true"
-                  />
-                  맞춤 취향 분석
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <Timer
-                    className="h-3.5 w-3.5 text-orange-400"
-                    aria-hidden="true"
-                  />
-                  동선 시간 계산
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <CalendarCheck
-                    className="h-3.5 w-3.5 text-orange-400"
-                    aria-hidden="true"
-                  />
-                  캘린더 연동
-                </li>
-              </ul>
+          <div className="mx-auto grid max-w-280 justify-items-center gap-6 px-4 pt-[clamp(3rem,7vw,5.5rem)] text-center sm:px-6">
+            <p className="label-eyebrow uppercase animate-fade-in-up">
+              AI itinerary platform
+            </p>
+            <h1
+              id="hero-heading"
+              className="max-w-[12em] text-balance font-extrabold animate-fade-in-up"
+              style={{
+                fontSize: "var(--font-size-display)",
+                lineHeight: 1.15,
+                letterSpacing: "-0.02em",
+              }}
+            >
+              대화 한 번으로
+              <br />
+              <em className="not-italic text-brand-700">완벽한 코스</em>가<br />
+              완성됩니다.
+            </h1>
+            <p className="max-w-[34em] text-balance text-lg leading-[1.7] text-fg-muted animate-fade-in-up">
+              자연어 입력 → 일정 생성 → 보관함 정리 → 커플 플랜 공유까지 한번에.
+              데이트 코스와 당일치기 여행을 더 빠르게 정리할 수 있습니다.
+            </p>
+            <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row animate-fade-in-up">
+              <Button asChild size="lg">
+                <Link href="/register">
+                  지금 무료 체험
+                  <ArrowRight className="size-4.5" aria-hidden="true" />
+                </Link>
+              </Button>
+              <Button asChild variant="ghost" size="lg">
+                <Link href="/login">로그인하고 시작하기</Link>
+              </Button>
             </div>
-
-            {/* Preview card */}
             <div
-              className="w-full max-w-sm flex-shrink-0 animate-fade-in-up lg:w-96"
+              className="w-full animate-fade-in-up"
               style={{ animationDelay: "120ms" }}
             >
-              <AppCard
-                padding="lg"
-                className="shadow-[var(--shadow-card-hover)]"
-              >
-                <div className="mb-5">
-                  <p className="label-eyebrow mb-1">AI 생성 일정</p>
-                  <p
-                    className="text-lg font-bold"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    이번 주 토요일 · 성수 데이트
-                  </p>
-                  <p
-                    className="mt-1 text-sm"
-                    style={{ color: "var(--text-tertiary)" }}
-                  >
-                    Dayplan이 자동 생성한 예시 일정입니다
-                  </p>
-                </div>
-                <ol className="flex flex-col gap-3">
-                  {previewItems.map((item, i) => (
-                    <li key={i} className="flex items-center gap-3">
-                      <span
-                        className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${item.dot} text-xs font-bold text-white`}
-                        aria-hidden="true"
-                      >
-                        {i + 1}
-                      </span>
-                      <div
-                        className="flex flex-1 items-center justify-between rounded-xl px-3 py-2"
-                        style={{ background: "var(--surface-sunken)" }}
-                      >
-                        <span
-                          className="text-sm font-medium"
-                          style={{ color: "var(--text-primary)" }}
-                        >
-                          {item.name}
-                        </span>
-                        <span
-                          className="ml-2 flex-shrink-0 text-xs"
-                          style={{ color: "var(--text-tertiary)" }}
-                        >
-                          {item.time}
-                        </span>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <span className="inline-flex items-center rounded-full border border-orange-100 bg-orange-50 px-3 py-1 text-xs font-medium text-orange-600">
-                    NAVER 데이터 연동
-                  </span>
-                  <span className="inline-flex items-center rounded-full border border-violet-100 bg-violet-50 px-3 py-1 text-xs font-medium text-violet-600">
-                    시간표 자동 조정
-                  </span>
-                </div>
-              </AppCard>
+              <div className="flex w-full justify-center">
+                <DemoPanel
+                  prompt={'"이번 주말 홍대에서 6시간 데이트"'}
+                  notes={[...demoNotes]}
+                  caption="아래는 DatePlanner가 자동 생성한 예시 일정입니다 (이번 주 토요일 · 성수 데이트)"
+                  items={previewItems}
+                  hopLabel="이동"
+                />
+              </div>
             </div>
           </div>
         </section>
 
-        {/* ── STATS ── */}
-        <SectionLayout
-          background="alt"
-          eyebrow="By the numbers"
-          heading="숫자로 보는 DatePlanner"
-        >
-          <div className="grid gap-5 sm:grid-cols-3">
-            {stats.map((stat, i) => (
-              <AppCard
-                key={stat.label}
-                padding="lg"
-                style={{ animationDelay: `${i * 80}ms` }}
-              >
-                <p
-                  className="mb-3 text-sm font-medium"
-                  style={{ color: "var(--text-tertiary)" }}
-                >
-                  {stat.label}
-                </p>
-                <p className="metric-value text-gradient">{stat.value}</p>
-                <p
-                  className="mt-2 text-xs"
-                  style={{ color: "var(--text-tertiary)" }}
-                >
-                  {stat.detail}
-                </p>
-              </AppCard>
-            ))}
-          </div>
-        </SectionLayout>
+        {/* ── HINTS ── */}
+        <div className="border-b-(length:--bw) border-border bg-surface">
+          <ul className="mx-auto flex max-w-280 flex-wrap justify-center gap-x-7 gap-y-2 px-4 py-5 text-[0.875rem] font-medium text-fg-muted sm:px-6">
+            <li className="flex min-h-7 items-center gap-2">
+              <Sparkles className="size-4.5 text-brand-700" aria-hidden="true" />
+              맞춤 취향 분석
+            </li>
+            <li className="flex min-h-7 items-center gap-2">
+              <Timer className="size-4.5 text-brand-700" aria-hidden="true" />
+              동선 시간 계산
+            </li>
+            <li className="flex min-h-7 items-center gap-2">
+              <CalendarCheck
+                className="size-4.5 text-brand-700"
+                aria-hidden="true"
+              />
+              캘린더 연동
+            </li>
+          </ul>
+        </div>
 
         {/* ── FEATURES ── */}
-        <SectionLayout
+        <section
           id="features"
-          background="white"
-          eyebrow="Features"
-          heading="알고 보면 더 편리한 디테일"
-          subheading="일정 생성부터 실행까지 필요한 순간마다 세심한 인터랙션을 제공합니다."
+          className="py-[clamp(3.5rem,6vw,6rem)]"
+          aria-labelledby="features-heading"
         >
-          <div className="grid gap-5 md:grid-cols-3 stagger-children">
-            {features.map((f) => (
-              <AppCard
-                key={f.title}
-                padding="lg"
-                hoverable
-                className="flex flex-col gap-5"
+          <div className="mx-auto grid max-w-280 items-start gap-6 px-4 sm:px-6 lg:grid-cols-[4fr_7fr] lg:gap-14">
+            <div className="lg:sticky lg:top-24">
+              <p className="label-eyebrow mb-3 uppercase">Features</p>
+              <h2
+                id="features-heading"
+                className="mb-3 text-balance font-extrabold"
+                style={{
+                  fontSize: "var(--font-size-h2)",
+                  lineHeight: 1.3,
+                  letterSpacing: "-0.01em",
+                }}
               >
-                <div
-                  className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl ${f.bg}`}
-                  aria-hidden="true"
+                알고 보면 더 편리한 디테일
+              </h2>
+              <p className="text-balance text-fg-muted">
+                일정 생성부터 실행까지 필요한 순간마다 세심한 인터랙션을
+                제공합니다.
+              </p>
+            </div>
+            <ul>
+              {features.map((f) => (
+                <li
+                  key={f.title}
+                  className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-5 border-t-(length:--bw) border-border py-7 last:border-b-(length:--bw)"
                 >
-                  <f.icon className={`h-5 w-5 ${f.color}`} />
-                </div>
-                <div>
-                  <h3
-                    className="mb-1.5 font-bold"
-                    style={{ color: "var(--text-primary)" }}
+                  <span
+                    className="inline-grid size-11 place-items-center rounded-md bg-brand-100 text-brand-700"
+                    aria-hidden="true"
                   >
-                    {f.title}
-                  </h3>
-                  <p
-                    className="text-sm leading-relaxed"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    {f.body}
-                  </p>
-                </div>
-              </AppCard>
-            ))}
+                    <f.icon className="size-5.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="mb-1.5 text-[1.1875rem] font-extrabold">
+                      {f.title}
+                    </h3>
+                    <p className="text-pretty text-fg-muted">{f.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
-        </SectionLayout>
+        </section>
 
         {/* ── WORKFLOW ── */}
         <SectionLayout
@@ -314,86 +232,52 @@ export default async function Home() {
           background="alt"
           eyebrow="Workflow"
           heading="세밀한 단계별 경험"
-          subheading="사용자 조사를 통해 검증한 3단계 프로세스 — 아이디어, 다듬기, 공유."
+          subheading="아이디어, 다듬기, 공유 — 3단계로 끝나요."
         >
-          <Tabs defaultValue="ideate">
-            <TabsList
-              className="h-auto rounded-full p-1"
-              style={{ background: "var(--border-light)" }}
-            >
-              {steps.map((step) => (
-                <TabsTrigger
-                  key={step.key}
-                  value={step.key}
-                  className="rounded-full px-5 py-2 text-sm font-semibold transition-all data-[state=active]:bg-white data-[state=active]:shadow-sm"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  {step.num} {step.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            {steps.map((step) => (
-              <TabsContent key={step.key} value={step.key} className="mt-6">
-                <AppCard padding="lg" className="animate-scale-in">
-                  <p className="label-eyebrow mb-3">{step.num}</p>
-                  <h3
-                    className="mb-3 text-xl font-bold"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    {step.title}
-                  </h3>
-                  <p
-                    className="leading-relaxed"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    {step.description}
-                  </p>
-                </AppCard>
-              </TabsContent>
-            ))}
-          </Tabs>
+          <div className="mx-auto max-w-[55rem]">
+            <StepList steps={steps} />
+          </div>
         </SectionLayout>
 
-        {/* ── TESTIMONIALS REMOVED ── */}
+        {/* ── NUMBERS ── */}
+        <SectionLayout
+          background="white"
+          eyebrow="By the numbers"
+          heading="숫자로 보는 DatePlanner"
+        >
+          <div className="mx-auto max-w-[55rem]">
+            <SpecList rows={stats} />
+          </div>
+        </SectionLayout>
 
         {/* ── CTA ── */}
         <section
-          className="py-[var(--space-section)]"
+          className="border-t-(length:--bw) border-border py-[clamp(3.5rem,6vw,6rem)]"
           aria-labelledby="cta-heading"
         >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div
-              className="relative overflow-hidden p-12 text-center"
+          <div className="mx-auto grid max-w-190 justify-items-center gap-4 px-4 text-center sm:px-6">
+            <p className="label-eyebrow uppercase">Ready?</p>
+            <h2
+              id="cta-heading"
+              className="text-balance font-extrabold"
               style={{
-                background: "var(--gradient-brand)",
-                borderRadius: "var(--radius-xl)",
+                fontSize: "var(--font-size-h1)",
+                lineHeight: 1.25,
               }}
             >
-              <p
-                className="label-eyebrow mb-4"
-                style={{ color: "var(--on-brand)" }}
-              >
-                Ready?
-              </p>
-              <h2
-                id="cta-heading"
-                className="mx-auto max-w-2xl text-balance font-extrabold text-white leading-tight mb-4"
-                style={{ fontSize: "var(--font-size-h1)" }}
-              >
-                지금 바로 DatePlanner로 플랜을 세워보세요.
-              </h2>
-              <p className="mx-auto mb-8 max-w-md text-white/80">
-                회원가입 후 30초면 이메일 인증이 끝나고, 첫 번째 일정이 자동으로
-                채워집니다.
-              </p>
-              <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-                <PrimaryButton asChild variant="ghost-dark" size="lg">
-                  <Link href="/register">무료 회원가입</Link>
-                </PrimaryButton>
-                <PrimaryButton asChild variant="ghost-dark" size="lg">
-                  <Link href="/login">이미 계정이 있어요</Link>
-                </PrimaryButton>
-              </div>
+              지금 바로 DatePlanner로 플랜을 세워보세요.
+            </h2>
+            <p className="max-w-[28em] text-balance text-fg-muted">
+              회원가입 후 30초면 이메일 인증이 끝나고, 첫 번째 일정이 자동으로
+              채워집니다.
+            </p>
+            <div className="mt-2 flex w-full flex-col justify-center gap-3 sm:flex-row">
+              <Button asChild size="lg">
+                <Link href="/register">무료 회원가입</Link>
+              </Button>
+              <Button asChild variant="ghost" size="lg">
+                <Link href="/login">이미 계정이 있어요</Link>
+              </Button>
             </div>
           </div>
         </section>

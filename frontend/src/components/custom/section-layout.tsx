@@ -7,7 +7,7 @@ interface SectionLayoutProps {
   heading?: React.ReactNode;
   subheading?: string;
   align?: 'left' | 'center';
-  background?: 'white' | 'alt' | 'brand-tint' | 'dark';
+  background?: 'white' | 'alt';
   className?: string;
   headingClassName?: string;
   children?: React.ReactNode;
@@ -16,8 +16,6 @@ interface SectionLayoutProps {
 const bgMap: Record<NonNullable<SectionLayoutProps['background']>, string> = {
   white: 'bg-[var(--surface-elevated)]',
   alt: 'bg-section-alt',
-  'brand-tint': 'bg-section-brand-tint',
-  dark: 'bg-[#040306] text-white',
 };
 
 export function SectionLayout({
@@ -36,17 +34,17 @@ export function SectionLayout({
   return (
     <section
       id={id}
-      className={cn('py-[var(--space-section)]', bgMap[background], className)}
+      className={cn('py-[clamp(3.5rem,6vw,6rem)]', bgMap[background], className)}
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         {(eyebrow || heading || subheading) && (
           <div
             className={cn(
-              'mb-[var(--space-section-inner)]',
+              'mb-[clamp(2rem,4vw,3.5rem)]',
               isCenter ? 'text-center' : 'text-left',
             )}
           >
-            {eyebrow && <p className="label-eyebrow mb-3">{eyebrow}</p>}
+            {eyebrow && <p className="label-eyebrow mb-3 uppercase">{eyebrow}</p>}
             {heading && (
               <h2
                 className={cn(
@@ -62,7 +60,7 @@ export function SectionLayout({
             {subheading && (
               <p
                 className={cn(
-                  'mt-4 leading-relaxed',
+                  'mt-3 leading-relaxed text-balance',
                   isCenter ? 'mx-auto max-w-2xl' : 'max-w-2xl',
                 )}
                 style={{ color: 'var(--text-secondary)' }}
