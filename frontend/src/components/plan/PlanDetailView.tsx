@@ -156,7 +156,7 @@ export function PlanDetailView({ planId, source }: PlanDetailViewProps) {
                 padding="lg"
                 className={
                   isWorkspaceSource
-                    ? 'space-y-4 border-violet-100 bg-gradient-to-br from-white via-white to-violet-50/70'
+                    ? 'space-y-4 border-brand-200 bg-brand-50'
                     : 'space-y-4'
                 }
               >
@@ -169,7 +169,7 @@ export function PlanDetailView({ planId, source }: PlanDetailViewProps) {
                       {plan.summary ?? plan.rawInput}
                     </h1>
                     {plan.workspace && (
-                      <p className="mt-2 break-keep text-sm text-violet-700">
+                      <p className="mt-2 break-keep text-sm text-brand-700">
                         {plan.workspace.name} 커플 플랜에서 공유 중
                       </p>
                     )}

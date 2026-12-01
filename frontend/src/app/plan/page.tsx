@@ -4,31 +4,32 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import { Check, Clock3, MapPin, Route } from "lucide-react";
 import { PageLayout } from "@/components/custom/PageLayout";
 import { PlanInputForm } from "@/components/plan/PlanInputForm";
-import { ScheduleList } from "@/components/plan/ScheduleList";
+import { PlanSummaryCard, ScheduleList } from "@/components/plan/ScheduleList";
+import { SavePanel } from "@/components/plan/SavePanel";
 import { ScheduleSkeleton } from "@/components/plan/ScheduleSkeleton";
-import { Spinner } from "@/components/custom/Spinner";
-import { AppCard } from "@/components/custom/app-card";
-import { PrimaryButton } from "@/components/custom/primary-button";
+import { Alert } from "@/components/ui/alert";
+import { BottomSheet } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Spinner } from "@/components/ui/spinner";
 import { usePlanGenerate } from "@/hooks/usePlanGenerate";
 import { useAuth } from "@/hooks/useAuth";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { queryKeys } from "@/lib/query";
 import type { PlanItem } from "@/lib/types";
-import Link from "next/link";
-import { Check, Heart, Lock, Save } from "lucide-react";
 
 const MapView = dynamic(
   () => import("@/components/plan/MapView").then((m) => m.MapView),
   {
     ssr: false,
     loading: () => (
-      <div
-        className="flex h-[300px] sm:h-[400px] items-center justify-center rounded-[var(--radius-lg)]"
-        style={{ background: "var(--surface-sunken)" }}
-      >
-        <Spinner size="md" />
+      <div className="grid h-42 place-items-center rounded-lg bg-surface-2 text-fg-muted lg:h-80">
+        <Spinner className="size-6" label="지도를 불러오는 중" />
       </div>
     ),
   },
@@ -39,6 +40,12 @@ const PlaceMapDialog = dynamic(
     import("@/components/plan/PlaceMapDialog").then((m) => m.PlaceMapDialog),
   { ssr: false },
 );
+
+const LOADING_STEPS = [
+  { Icon: MapPin, label: "장소 탐색" },
+  { Icon: Route, label: "동선 최적화" },
+  { Icon: Clock3, label: "시간표 생성" },
+];
 
 function PlanPageContent() {
   const searchParams = useSearchParams();
@@ -52,12 +59,13 @@ function PlanPageContent() {
     saveError,
     error,
     dailyLimitError,
-  } =
-    usePlanGenerate();
+  } = usePlanGenerate();
   const { isLoggedIn } = useAuth();
   const { workspace } = useWorkspace();
   const resultsRef = useRef<HTMLElement>(null); // 결과 섹션 참조
   const [selectedPlace, setSelectedPlace] = useState<PlanItem | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<number | null>(null);
+  const [saveSheetOpen, setSaveSheetOpen] = useState(false);
   const draft = searchParams.get("draft") ?? "";
   const initialMode = searchParams.get("mode") === "trip" ? "trip" : "date";
   const shouldAutoGenerate = searchParams.get("autoGenerate") === "1";
@@ -102,51 +110,47 @@ function PlanPageContent() {
     void handleSubmit(draft.trim(), initialMode);
   }, [draft, handleSubmit, initialMode, isLoggedIn, shouldAutoGenerate]);
 
+  const isDraft = status === "success" && !!result && "draftId" in result;
+  const hasResultItems = status === "success" && !!result && result.items.length > 0;
+
+  // 스크린리더용 진행 안내. 화면에는 보이지 않는다.
+  const announcement =
+    status === "loading"
+      ? "AI가 일정을 만들고 있어요"
+      : status === "success" && result
+        ? result.items.length > 0
+          ? `일정이 완성됐어요. ${result.items.length}개 장소`
+          : "조건에 맞는 장소를 찾지 못했어요"
+        : status === "error" && error
+          ? `오류가 발생했어요. ${error}`
+          : "";
+
   const renderResultsPanel = () => {
     if (status === "loading") {
       return (
-        <section className="animate-fade-in">
-          <div className="flex items-center justify-center gap-3 py-5">
-            <div className="relative">
-              <Spinner size="md" />
-              <div className="absolute inset-0 rounded-full bg-orange-500/10 animate-ping" />
-            </div>
-            <p className="text-sm font-semibold text-stone-700">
+        <section aria-busy="true" className="grid gap-5 animate-fade-in">
+          <div className="grid justify-items-center gap-3 py-2 text-center">
+            <p className="flex items-center gap-2.5 text-[1.0625rem] font-extrabold">
+              <Spinner className="size-5 text-brand-600" />
               AI가 최적 일정을 설계하고 있어요
             </p>
+            <ul className="flex list-none flex-wrap justify-center gap-2">
+              {LOADING_STEPS.map(({ Icon, label }, i) => (
+                <li
+                  key={label}
+                  style={{ animationDelay: `${i * 0.5}s` }}
+                  className="animate-pulse-soft inline-flex min-h-7 items-center gap-1.5 rounded-pill border-(length:--bw) border-border bg-surface-2 px-3 text-caption font-bold text-fg-muted"
+                >
+                  <Icon aria-hidden="true" className="size-3.5" />
+                  {label}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs animate-pulse-soft"
-              style={{
-                background: "var(--surface-sunken)",
-                borderColor: "var(--border-light)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              📍 장소 탐색
-            </span>
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs animate-pulse-soft"
-              style={{
-                background: "var(--surface-sunken)",
-                borderColor: "var(--border-light)",
-                color: "var(--text-secondary)",
-                animationDelay: "0.5s",
-              }}
-            >
-              🗺 동선 최적화
-            </span>
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs animate-pulse-soft"
-              style={{
-                background: "var(--surface-sunken)",
-                borderColor: "var(--border-light)",
-                color: "var(--text-secondary)",
-                animationDelay: "1s",
-              }}
-            >
-              ⏰ 시간표 생성
+          <div className="grid h-42 place-items-center gap-1 rounded-lg border-(length:--bw) border-border bg-map-land px-4 text-center text-caption font-bold text-fg-muted lg:h-48">
+            <span className="flex items-center gap-2">
+              <Route aria-hidden="true" className="size-4" />
+              지도는 일정이 완성되면 여기에 나타나요
             </span>
           </div>
           <ScheduleSkeleton />
@@ -156,186 +160,114 @@ function PlanPageContent() {
 
     if (status === "error" && error) {
       return (
-        <section className="py-2 animate-fade-in">
+        <section className="animate-fade-in">
           {dailyLimitError ? (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-5 text-sm text-amber-900">
-              <div className="flex items-start gap-3">
-                <span className="text-xl">⏳</span>
-                <div>
-                  <p className="font-semibold">
-                    오늘 AI 사용량이 모두 소진되었어요
-                  </p>
-                  <p className="mt-1 text-amber-800">
-                    오늘 사용량 {dailyLimitError.used}회로 일일 제한{" "}
-                    {dailyLimitError.limit}회에 도달했습니다.
-                  </p>
-                  <p className="mt-1 text-amber-700">
-                    새로운 일정 생성은 내일 다시 이용할 수 있어요.
-                  </p>
-                </div>
-              </div>
-            </div>
+            <Alert variant="warn" title="오늘 AI 사용량이 모두 소진되었어요">
+              <p>
+                오늘 사용량 {dailyLimitError.used}회로 일일 제한{" "}
+                {dailyLimitError.limit}회에 도달했습니다.
+              </p>
+              <p>새로운 일정 생성은 내일 다시 이용할 수 있어요.</p>
+            </Alert>
           ) : (
-            <div className="flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
-              <span className="text-xl">⚠️</span>
-              <div>
-                <p className="font-semibold">오류가 발생했어요</p>
-                <p className="mt-0.5 text-red-600">{error}</p>
-              </div>
-            </div>
+            <Alert variant="bad" title="오류가 발생했어요">
+              {error}
+            </Alert>
           )}
         </section>
       );
     }
 
     if (status === "success" && result) {
+      if (result.items.length === 0) {
+        return (
+          <EmptyState
+            illustration="search"
+            title="조건에 맞는 장소를 찾지 못했어요"
+            description="지역이나 조건을 바꿔서 다시 입력해 보세요."
+          />
+        );
+      }
       return (
-        <section ref={resultsRef} className="animate-fade-in-up">
-          <div className="mb-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-500">
-                <Check className="h-4 w-4 text-white" aria-hidden="true" />
-              </div>
-              <h2 className="text-lg font-bold text-stone-800">
-                일정이 완성됐어요!
-              </h2>
-            </div>
+        <section ref={resultsRef} className="flex flex-col gap-5 animate-fade-in-up">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="flex items-center gap-2.5 text-h3">
+              <span className="grid size-8 place-items-center rounded-full bg-success text-on-type">
+                <Check aria-hidden="true" className="size-4.5" />
+              </span>
+              일정이 완성됐어요!
+            </h2>
             {"planId" in result && (
-              <PrimaryButton
-                asChild
-                variant="outline"
-                size="sm"
-                className="w-full sm:w-auto"
-              >
+              <Button asChild variant="ghost" size="sm" className="w-full sm:w-auto">
                 <Link href={result.workspace ? "/workspace" : "/library"}>
                   {result.workspace ? "커플 플랜으로 가기" : "보관함으로 가기"}
                 </Link>
-              </PrimaryButton>
+              </Button>
             )}
           </div>
-          {result.unsupportedHints.length > 0 && (
-            <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-              <p className="font-semibold">아직 반영되지 않은 조건이 있어요</p>
-              <ul className="mt-2 flex flex-col gap-1 text-amber-800">
-                {result.unsupportedHints.map((hint) => (
-                  <li key={hint}>- {hint}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {"draftId" in result && (
-            <div className="mb-5 rounded-2xl border border-stone-200 bg-stone-50 px-5 py-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-stone-900">
-                    이 일정을 어디에 저장할까요?
-                  </p>
-                  <p className="mt-1 text-xs text-stone-500">
-                    저장하기 전까지는 보관함이나 커플 플랜에 추가되지 않습니다.
-                  </p>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <PrimaryButton
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    loading={saveStatus === "saving"}
-                    disabled={saveStatus === "saving"}
-                    onClick={() => void handleSave("personal")}
-                  >
-                    <Save className="h-4 w-4" aria-hidden="true" />
-                    개인 플랜에 저장
-                  </PrimaryButton>
-                  <PrimaryButton
-                    type="button"
-                    variant="brand"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    loading={saveStatus === "saving"}
-                    disabled={saveStatus === "saving" || !workspace}
-                    onClick={() => void handleSave("shared")}
-                  >
-                    {workspace ? (
-                      <Heart className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Lock className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    커플 플랜에 저장
-                  </PrimaryButton>
-                </div>
-              </div>
-              {!workspace && (
-                <p className="mt-3 text-xs text-stone-500">
-                  커플 플랜 저장은 구독 후 사용할 수 있습니다.
-                </p>
-              )}
-              {saveError && (
-                <p className="mt-3 text-xs font-medium text-red-600">
-                  {saveError}
-                </p>
-              )}
-            </div>
-          )}
           {"workspace" in result && result.workspace && (
-            <div className="mb-5 rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4 text-sm text-violet-800">
+            <Alert variant="info">
               이 일정은 <strong>{result.workspace.name}</strong> 커플 플랜에
               공유되었습니다.
-            </div>
+            </Alert>
+          )}
+          {result.unsupportedHints.length > 0 && (
+            <Alert variant="warn" title="아직 반영되지 않은 조건이 있어요">
+              <ul className="mt-1 list-disc pl-5">
+                {result.unsupportedHints.map((hint) => (
+                  <li key={hint}>{hint}</li>
+                ))}
+              </ul>
+            </Alert>
           )}
 
-          <div className="my-6 h-px bg-stone-100" />
-
-          <div className="my-5 flex items-center gap-2">
-            <span className="text-lg" aria-hidden="true">
-              📋
-            </span>
-            <h3
-              className="text-base font-bold"
-              style={{ color: "var(--text-primary)" }}
-            >
-              일정 상세
-            </h3>
+          <div className="order-first lg:order-none">
+            <MapView
+              items={result.items}
+              polyline={result.polyline}
+              selectedOrder={selectedOrder}
+              onSelect={setSelectedOrder}
+            />
           </div>
-          <ScheduleList
-            items={result.items}
-            summary={result.summary}
-            totalDurationMin={result.totalDurationMin}
-            onOpenPlace={setSelectedPlace}
-          />
 
-          <div className="my-6 h-px bg-stone-100" />
-
-          <div className="mb-5 flex items-center gap-2">
-            <span className="text-lg" aria-hidden="true">
-              🗺
-            </span>
-            <h3
-              className="text-base font-bold"
-              style={{ color: "var(--text-primary)" }}
-            >
-              경로 지도
-            </h3>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+            <div className="grid content-start gap-5 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
+              <PlanSummaryCard
+                summary={result.summary}
+                totalDurationMin={result.totalDurationMin}
+                count={result.items.length}
+              />
+              {"draftId" in result && (
+                <Card className="hidden lg:block">
+                  <SavePanel
+                    saving={saveStatus === "saving"}
+                    saveError={saveError}
+                    hasWorkspace={!!workspace}
+                    onSave={(scope) => void handleSave(scope)}
+                  />
+                </Card>
+              )}
+            </div>
+            <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+              <h3 className="sr-only">일정 상세</h3>
+              <ScheduleList
+                items={result.items}
+                selectedOrder={selectedOrder}
+                onSelect={setSelectedOrder}
+                onOpenPlace={setSelectedPlace}
+              />
+            </div>
           </div>
-          <MapView items={result.items} polyline={result.polyline} />
         </section>
       );
     }
 
     return (
-      <section className="flex min-h-[260px] flex-col items-center justify-center gap-4 py-10 text-center animate-fade-in">
-        <div className="text-5xl animate-pulse-soft">🗓</div>
-        <div className="space-y-1.5">
-          <p className="text-base font-semibold text-stone-600">
-            <span className="lg:hidden">위에서</span>
-            <span className="hidden lg:inline">왼쪽에서</span>
-            {" "}일정을 입력하면 여기에 결과가 나타나요
-          </p>
-          <p className="text-sm text-stone-400">
-            데이트 코스부터 당일치기 여행까지 AI가 설계해드려요
-          </p>
-        </div>
-      </section>
+      <EmptyState
+        illustration="search"
+        title="위에서 일정을 입력하면 여기에 결과가 나타나요"
+        description="데이트 코스부터 당일치기 여행까지 AI가 설계해드려요"
+      />
     );
   };
 
@@ -348,39 +280,56 @@ function PlanPageContent() {
           if (!open) setSelectedPlace(null);
         }}
       />
-      <PageLayout>
-        <section
-          ref={resultsRef}
-          className="grid grid-cols-1 gap-6 lg:grid-cols-[0.88fr_1.12fr] lg:items-start"
-        >
-          {/* Input panel */}
-          <div className="min-w-0 lg:sticky lg:top-20">
-            <AppCard padding="lg" className="min-w-0 hero-pattern">
-              <div className="mb-8 text-center">
-                <h2 className="text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">
-                  오늘 하루,{" "}
-                  <span className="text-gradient">어디로 갈까요?</span>
-                </h2>
-                <p className="mt-2 text-sm text-stone-500 sm:text-base">
-                  자연어 한마디면 AI가 완벽한 일정을 만들어드려요
-                </p>
-              </div>
-              <PlanInputForm
-                key={`${draft}:${initialMode}`}
-                onSubmit={handleSubmit}
-                loading={status === "loading"}
-                initialRawInput={draft}
-                initialMode={initialMode}
-              />
-            </AppCard>
-          </div>
-
-          {/* Results panel: min-h prevents CLS when result mounts */}
-          <AppCard padding="lg" className="min-w-0 min-h-[300px]">
-            {renderResultsPanel()}
-          </AppCard>
-        </section>
+      <PageLayout className={isDraft && hasResultItems ? "pb-28 lg:pb-8" : undefined}>
+        <div className="grid gap-6">
+          <Card className="p-5 sm:p-8">
+            <PlanInputForm
+              key={`${draft}:${initialMode}`}
+              onSubmit={(rawInput, mode) => {
+                setSelectedOrder(null);
+                void handleSubmit(rawInput, mode);
+              }}
+              loading={status === "loading"}
+              initialRawInput={draft}
+              initialMode={initialMode}
+              compact={status !== "idle"}
+            />
+          </Card>
+          <p role="status" aria-live="polite" className="sr-only">
+            {announcement}
+          </p>
+          <div className="min-w-0 min-h-[300px]">{renderResultsPanel()}</div>
+        </div>
       </PageLayout>
+
+      {isDraft && hasResultItems && (
+        <>
+          <div className="fixed inset-x-0 bottom-[calc(57px+env(safe-area-inset-bottom,0px))] z-30 border-t-(length:--bw) border-border bg-surface px-4 py-3 lg:hidden">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+              <p className="min-w-0 text-caption text-fg-muted">
+                <b className="block text-body text-fg">저장하면 보관함에 추가돼요</b>
+                저장 전에는 어디에도 추가되지 않아요
+              </p>
+              <Button type="button" className="shrink-0" onClick={() => setSaveSheetOpen(true)}>
+                저장하기
+              </Button>
+            </div>
+          </div>
+          <BottomSheet
+            open={saveSheetOpen}
+            onOpenChange={setSaveSheetOpen}
+            title="이 일정을 어디에 저장할까요?"
+          >
+            <SavePanel
+              hideTitle
+              saving={saveStatus === "saving"}
+              saveError={saveError}
+              hasWorkspace={!!workspace}
+              onSave={(scope) => void handleSave(scope)}
+            />
+          </BottomSheet>
+        </>
+      )}
     </div>
   );
 }

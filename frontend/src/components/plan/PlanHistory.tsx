@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock3, HeartHandshake, X } from 'lucide-react';
-import { TYPE_ICONS } from '../../lib/types';
+import { Clock3, Heart, HeartHandshake, Map as MapIcon, X } from 'lucide-react';
+import { TypeIcon } from '../ui/type-icon';
 import type { PlanSummary } from '../../lib/types';
 import { Spinner } from '../custom/Spinner';
 import { ConfirmDialog } from '../custom/ConfirmDialog';
@@ -61,11 +61,11 @@ export function PlanHistory({
       <div className="flex items-center gap-2 mb-5">
         <div
           className={`flex h-8 w-8 items-center justify-center rounded-full ${
-            variant === 'couple' ? 'bg-violet-100' : 'bg-stone-100'
+            variant === 'couple' ? 'bg-brand-100' : 'bg-stone-100'
           }`}
         >
           {variant === 'couple' ? (
-            <HeartHandshake className="h-4 w-4 text-violet-600" />
+            <HeartHandshake className="h-4 w-4 text-brand-700" />
           ) : (
             <Clock3 className="h-4 w-4 text-stone-500" />
           )}
@@ -93,7 +93,7 @@ export function PlanHistory({
             }}
             className={`group cursor-pointer rounded-2xl border p-5 transition-all duration-300 ${
               variant === 'couple'
-                ? 'border-violet-100 bg-gradient-to-br from-white via-white to-violet-50/70 hover:border-violet-200 hover:shadow-xl hover:shadow-violet-100/80'
+                ? 'border-brand-200 bg-brand-50 hover:border-brand-300 hover:shadow-pop'
                 : 'border-stone-200 bg-white hover:border-stone-300 hover:shadow-xl hover:shadow-stone-200/70'
             }`}
           >
@@ -108,7 +108,11 @@ export function PlanHistory({
                       ? 'bg-pink-50 text-pink-600 border border-pink-200'
                       : 'bg-cyan-50 text-cyan-600 border border-cyan-200'
                   }`}>
-                    {plan.mode === 'date' ? '💑 데이트' : '🧳 여행'}
+                    {plan.mode === 'date' ? (
+                      <><Heart aria-hidden="true" className="size-3.5" /> 데이트</>
+                    ) : (
+                      <><MapIcon aria-hidden="true" className="size-3.5" /> 여행</>
+                    )}
                   </span>
                   {showCategory && plan.category && (
                     <span
@@ -123,7 +127,7 @@ export function PlanHistory({
                     </span>
                   )}
                   {showWorkspaceBadge && plan.workspace && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-600">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
                       커플 플랜
                     </span>
                   )}
@@ -195,7 +199,7 @@ export function PlanHistory({
                   key={item.order}
                   className="inline-flex items-center gap-1 rounded-full bg-stone-50 border border-stone-100 px-2.5 py-1 text-xs text-stone-600 transition-colors group-hover:border-stone-200"
                 >
-                  {TYPE_ICONS[item.type] ?? '📍'} {item.name}
+                  <TypeIcon type={item.type} className="size-3.5" /> {item.name}
                 </span>
               ))}
             </div>
