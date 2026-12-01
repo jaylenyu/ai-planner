@@ -14,8 +14,8 @@ interface SectionLayoutProps {
 }
 
 const bgMap: Record<NonNullable<SectionLayoutProps['background']>, string> = {
-  white: 'bg-[var(--surface-elevated)]',
-  alt: 'bg-section-alt',
+  white: 'bg-surface',
+  alt: 'bg-surface-2',
 };
 
 export function SectionLayout({
@@ -44,15 +44,14 @@ export function SectionLayout({
               isCenter ? 'text-center' : 'text-left',
             )}
           >
-            {eyebrow && <p className="label-eyebrow mb-3 uppercase">{eyebrow}</p>}
+            {eyebrow && <p className="mb-3 text-label font-bold uppercase tracking-[0.14em] text-brand-700">{eyebrow}</p>}
             {heading && (
               <h2
                 className={cn(
-                  'text-balance font-extrabold tracking-tight leading-[1.1]',
+                  'text-balance text-h2 font-extrabold',
                   isCenter && 'mx-auto max-w-3xl',
                   headingClassName,
                 )}
-                style={{ fontSize: 'var(--font-size-h2)', color: 'var(--text-primary)' }}
               >
                 {heading}
               </h2>
@@ -60,10 +59,9 @@ export function SectionLayout({
             {subheading && (
               <p
                 className={cn(
-                  'mt-3 leading-relaxed text-balance',
+                  'mt-3 leading-relaxed text-balance text-fg-muted',
                   isCenter ? 'mx-auto max-w-2xl' : 'max-w-2xl',
                 )}
-                style={{ color: 'var(--text-secondary)' }}
               >
                 {subheading}
               </p>
