@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Pretendard Variable (OFL-1.1) 동적 서브셋: unicode-range 로 페이지에 쓰인 글자 조각만 내려받는다 */
+@import "./fonts/pretendard.css";
 
 /* ==========================================================================
    디자인 토큰 v1.1 / P2 (화이트 + 더스티 로즈/샌드). 원본: design-tokens-P2.css
@@ -233,7 +235,8 @@
 /* 폰트: 값을 직접 넣는다(자기 참조 방지). static 이라 일반 CSS 에서도 var(--font-sans) 로 쓸 수 있다. */
 @theme static {
   --font-sans:
-    "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
+    "Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo",
+    "Malgun Gothic", system-ui, sans-serif;
   --font-display: var(--font-sans); /* decisions.md 1번: Jua 채택 시 이 줄만 교체 */
   --font-mono:
     "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
