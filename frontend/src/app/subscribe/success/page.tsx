@@ -4,11 +4,22 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import confetti from "canvas-confetti";
-import { AppCard } from "@/components/custom/app-card";
-import { PrimaryButton } from "@/components/custom/primary-button";
+import { CircleCheck } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
 import { billingApi } from "@/lib/api";
 import { event } from "@/lib/ga4";
-import type { SubscriptionStatusResponse } from "@/lib/types";
+import type { SubscriptionStatus, SubscriptionStatusResponse } from "@/lib/types";
+
+const STATUS_LABEL: Record<SubscriptionStatus, string> = {
+  active: "구독 중",
+  grace: "유예 기간",
+  cancelled: "취소됨",
+  expired: "만료",
+  inactive: "비활성",
+};
 
 function SuccessContent() {
   const router = useRouter();
@@ -64,60 +75,87 @@ function SuccessContent() {
   useEffect(() => {
     if (!status || confettiFiredRef.current) return;
     confettiFiredRef.current = true;
+    // 움직임 줄이기를 켠 사용자에게는 보여주지 않는다
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // 팔레트 토큰에서 읽어 라이트/다크 모두 맞춘다 (canvas-confetti 는 CSS 변수를 못 읽는다)
+    const styles = getComputedStyle(document.documentElement);
+    const colors = ["--brand-300", "--brand-500", "--accent", "--brand-200"]
+      .map((name) => styles.getPropertyValue(name).trim())
+      .filter(Boolean);
     void confetti({
       particleCount: 140,
       spread: 82,
       startVelocity: 36,
       origin: { y: 0.65 },
-      colors: ["#f97316", "#fb7185", "#f59e0b", "#ffffff"],
+      colors,
     });
   }, [status]);
 
+  const amountParam = searchParams.get("amount");
+  const title = status
+    ? "결제가 완료되었습니다"
+    : error
+      ? "결제를 확인하지 못했습니다"
+      : "구독을 확인하는 중입니다";
+
   return (
-    <main className="bg-[var(--background)] px-4 py-10">
+    <main id="main" className="bg-bg px-4 py-10">
       <div className="mx-auto max-w-xl">
-        <AppCard padding="lg" className="space-y-5">
-          <div>
-            <p className="text-sm font-semibold text-orange-600">결제 처리</p>
-            <h1 className="mt-1 text-2xl font-bold text-stone-900">
-              구독을 확인하는 중입니다
+        <Card className="grid gap-5">
+          <div className="grid gap-1">
+            <p className="text-caption font-bold text-brand-700">결제 처리</p>
+            <h1 className="flex items-center gap-2 text-h3 font-extrabold">
+              {status ? <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-success" /> : null}
+              {title}
             </h1>
           </div>
-          {loading && <p className="text-sm text-stone-500">승인 확인 중...</p>}
-          {error && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {error}
-            </div>
+          {loading && (
+            <p role="status" className="flex items-center gap-2 text-body text-fg-muted">
+              <Spinner aria-hidden="true" />
+              승인 확인 중...
+            </p>
           )}
+          {error && <Alert variant="bad">{error}</Alert>}
           {status && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-800">
-              <p className="font-semibold">결제가 완료되었습니다.</p>
-              <p className="mt-1">현재 상태: {status.subscription.status}</p>
-              <p className="mt-1">
-                종료 예정일:{" "}
-                {status.subscription.currentPeriodEnd
-                  ? new Date(
-                      status.subscription.currentPeriodEnd,
-                    ).toLocaleString("ko-KR")
-                  : "-"}
-              </p>
-            </div>
+            <dl className="grid gap-2 rounded-md border-(length:--bw) border-border bg-surface-2 p-4 text-body">
+              <div className="flex justify-between gap-4">
+                <dt className="text-fg-muted">현재 상태</dt>
+                <dd className="font-bold">
+                  {STATUS_LABEL[status.subscription.status] ?? status.subscription.status}
+                </dd>
+              </div>
+              {amountParam && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-fg-muted">결제 금액</dt>
+                  <dd className="tnum font-bold">{Number(amountParam).toLocaleString("ko-KR")}원</dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-4">
+                <dt className="text-fg-muted">종료 예정일</dt>
+                <dd className="tnum font-bold">
+                  {status.subscription.currentPeriodEnd
+                    ? new Date(
+                        status.subscription.currentPeriodEnd,
+                      ).toLocaleString("ko-KR")
+                    : "-"}
+                </dd>
+              </div>
+            </dl>
           )}
 
-          <div className="flex gap-2">
-            <PrimaryButton asChild variant="brand" size="sm">
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
               <Link href="/plan">일정으로 돌아가기</Link>
-            </PrimaryButton>
-            <PrimaryButton
+            </Button>
+            <Button
               type="button"
-              variant="outline"
-              size="sm"
+              variant="ghost"
               onClick={() => router.replace("/subscribe")}
             >
               다시 보기
-            </PrimaryButton>
+            </Button>
           </div>
-        </AppCard>
+        </Card>
       </div>
     </main>
   );
