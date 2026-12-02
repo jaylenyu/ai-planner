@@ -9,6 +9,7 @@ import { AuthDivider, AuthHeading, authLinkClass } from '@/components/auth/AuthS
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
+import { safeRedirectPath } from '@/lib/safe-redirect';
 
 function LoginPageContent() {
   const router = useRouter();
@@ -17,7 +18,7 @@ function LoginPageContent() {
   const [password, setPassword] = useState('');
   const { login, loading, error, errorStatus } = useAuth();
   const isLocked = Boolean(error && errorStatus === 403 && error.includes('제한'));
-  const redirectPath = searchParams.get('redirect') || '/plan';
+  const redirectPath = safeRedirectPath(searchParams.get('redirect'));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

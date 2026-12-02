@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Bell, Calendar, SlidersHorizontal, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -37,12 +37,22 @@ function CardHeading({ icon: Icon, children }: { icon?: React.ComponentType<{ cl
   );
 }
 
+const noopSubscribe = () => () => {};
+
 function MypageContent() {
-  const { data: me, isLoading: meLoading } = useMe();
-  const { status: subStatus, loading: subLoading, refetch } = useSubscriptionStatus();
-  const { workspace, loading: wsLoading } = useWorkspace();
-  const { items: notifications, loading: notiLoading } = useNotifications();
-  const { plans, loading: plansLoading } = usePlanList('personal');
+  // 하이드레이션 중에는 false, 끝난 뒤 true. 알림 같은 공유 쿼리 캐시가 하이드레이션 전에 채워지면
+  // 클라이언트 첫 렌더가 서버 HTML(스켈레톤)과 달라지므로, 첫 렌더는 항상 스켈레톤으로 맞춘다.
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const { data: me, isLoading: meQueryLoading } = useMe();
+  const { status: subStatus, loading: subQueryLoading, refetch } = useSubscriptionStatus();
+  const { workspace, loading: wsQueryLoading } = useWorkspace();
+  const { items: notifications, loading: notiQueryLoading } = useNotifications();
+  const { plans, loading: plansQueryLoading } = usePlanList('personal');
+  const meLoading = meQueryLoading || !hydrated;
+  const subLoading = subQueryLoading || !hydrated;
+  const wsLoading = wsQueryLoading || !hydrated;
+  const notiLoading = notiQueryLoading || !hydrated;
+  const plansLoading = plansQueryLoading || !hydrated;
   const actions = useSubscriptionActions(subStatus, refetch);
 
   const recentPlans = plans?.slice(0, 3) ?? [];

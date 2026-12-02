@@ -243,7 +243,7 @@ export function PlanDetailView({ planId, source }: PlanDetailViewProps) {
                             variant="ghost"
                             size="sm"
                             iconOnly
-                            className="ml-auto text-danger hover:bg-danger-bg"
+                            className="ml-auto shrink-0 text-danger hover:bg-danger-bg"
                             aria-label="장소 삭제"
                             onClick={async () => {
                               const next = await planApi.deleteItem(plan.id, item.id!, {

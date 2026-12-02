@@ -34,6 +34,12 @@ const browserApiBaseUrl = '/api';
 export const API_BASE_URL =
   typeof window === 'undefined' ? absoluteApiBaseUrl : browserApiBaseUrl;
 
+/**
+ * 화면에 렌더링하는 링크(href)용 기준 경로. API_BASE_URL 은 서버/클라이언트 값이 달라
+ * href 에 쓰면 하이드레이션 불일치가 생기므로, 양쪽 동일한 same-origin 경로를 쓴다(next.config rewrites 가 백엔드로 넘긴다).
+ */
+export const API_LINK_BASE_URL = browserApiBaseUrl;
+
 export class ApiError extends Error {
   status: number;
   payload?: unknown;

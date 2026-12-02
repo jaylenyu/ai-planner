@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
 import { AppLogo } from "@/components/custom/AppLogo";
 import { authApi } from "@/lib/api";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 function AdminLoginContent() {
   const searchParams = useSearchParams();
@@ -19,11 +20,7 @@ function AdminLoginContent() {
   const [error, setError] = useState<string | null>(null);
   const publicLoginEnabled =
     process.env.NEXT_PUBLIC_ADMIN_PUBLIC_LOGIN_ENABLED === "true";
-  const rawRedirect = searchParams.get("redirect") ?? "";
-  const redirectPath =
-    rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
-      ? rawRedirect
-      : "/admin/board";
+  const redirectPath = safeRedirectPath(searchParams.get("redirect"), "/admin/board");
 
   useEffect(() => {
     localStorage.removeItem("ai_planner_admin_token");
@@ -68,7 +65,7 @@ function AdminLoginContent() {
   };
 
   return (
-    <div data-density="compact" className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-fg">
+    <div data-density="compact" className="flex min-h-screen items-center justify-center bg-bg px-4 py-10 text-fg">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
           <AppLogo size="lg" className="justify-center" />

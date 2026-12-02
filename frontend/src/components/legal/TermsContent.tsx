@@ -7,30 +7,30 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
     <div
       className={
         embedded
-          ? 'space-y-8 text-sm leading-relaxed text-stone-700'
-          : 'rounded-3xl bg-white p-10 shadow-xl shadow-stone-200/60'
+          ? 'space-y-8 text-sm leading-relaxed text-fg'
+          : 'rounded-3xl bg-surface p-10 shadow-pop'
       }
     >
-      <header className="mb-10 border-b border-stone-200 pb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-orange-500">
+      <header className="mb-10 border-b border-border pb-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-brand-700">
           DatePlanner Terms
         </p>
-        <h1 className="mt-3 text-3xl font-extrabold text-stone-900">
+        <h1 className="mt-3 text-3xl font-extrabold text-fg">
           DatePlanner 이용약관
         </h1>
-        <p className="mt-3 text-sm leading-relaxed text-stone-500">
+        <p className="mt-3 text-sm leading-relaxed text-fg-muted">
           본 약관은 DatePlanner(이하 &quot;회사&quot;)가 제공하는 일정 기획 및 장소 추천
           서비스(이하 &quot;서비스&quot;)의 이용과 관련하여 회사와 이용자 사이의 권리와
           의무, 책임 사항, 서비스 이용 조건을 규정합니다. 이용자는 본 약관에
           동의함으로써 서비스를 이용할 수 있으며, 약관에 동의하지 않을 경우 서비스
           이용이 제한될 수 있습니다.
         </p>
-        <p className="mt-1 text-xs text-stone-400">시행일자: 2026년 4월 14일</p>
+        <p className="mt-1 text-xs text-fg-muted">시행일자: 2026년 4월 14일</p>
       </header>
 
-      <section className="space-y-8 text-sm leading-relaxed text-stone-700">
+      <section className="space-y-8 text-sm leading-relaxed text-fg">
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제1조 (목적)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제1조 (목적)</h2>
           <p>
             본 약관은 회사가 제공하는 DatePlanner 서비스의 이용과 관련하여 회사와
             회원 간의 권리, 의무 및 책임 사항, 기타 필요한 사항을 규정함을
@@ -45,7 +45,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제2조 (정의)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제2조 (정의)</h2>
           <p>
             &quot;회원&quot;이라 함은 본 약관에 동의하고 회사와 서비스 이용 계약을
             체결하여 계정을 발급받은 자를 의미합니다.
@@ -65,7 +65,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제3조 (약관의 효력 및 변경)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제3조 (약관의 효력 및 변경)</h2>
           <p>
             본 약관은 회원이 서비스에 가입하거나, 로그인 화면, 또는 기타 회사가
             정한 방식에 따라 동의 의사를 표시함으로써 효력이 발생합니다.
@@ -82,7 +82,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제4조 (회원가입 및 계정)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제4조 (회원가입 및 계정)</h2>
           <p>
             회원가입은 회사가 제공하는 가입 양식에 필수 정보를 기재하고, 이메일
             인증 및 약관 동의 절차를 완료함으로써 이루어집니다.
@@ -100,7 +100,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
             회사는 다음 각 호에 해당하는 경우 가입 신청을 제한하거나 승인을 유보할
             수 있습니다.
           </p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>타인의 명의를 도용하거나 허위 정보를 기재한 경우</li>
             <li>서비스 운영을 현저히 저해할 우려가 있는 경우</li>
             <li>관련 법령 또는 약관을 위반하여 이용 자격이 상실된 적이 있는 경우</li>
@@ -108,7 +108,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제5조 (계정 및 비밀번호 관리)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제5조 (계정 및 비밀번호 관리)</h2>
           <p>
             회원은 계정의 아이디와 비밀번호 및 소셜 로그인 정보를 제3자에게
             공유하거나 양도할 수 없으며, 관리 소홀로 발생하는 모든 책임은 회원
@@ -122,9 +122,9 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제6조 (서비스의 제공 및 변경)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제6조 (서비스의 제공 및 변경)</h2>
           <p>회사는 다음과 같은 서비스를 제공합니다.</p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>지역 기반 장소 검색 및 장소 정보 제공</li>
             <li>AI 추천 알고리즘을 활용한 일정 시나리오 생성</li>
             <li>일정 저장, 노트 작성, 공유 링크 생성 기능</li>
@@ -138,7 +138,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제7조 (서비스의 중단)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제7조 (서비스의 중단)</h2>
           <p>
             회사는 시스템 점검, 설비 보수, 전기 통신 설비의 고장, 천재지변 등
             불가항력 사유가 발생한 경우 서비스 제공을 일시 중단할 수 있습니다.
@@ -155,13 +155,13 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제8조 (이용자의 의무)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제8조 (이용자의 의무)</h2>
           <p>
             회원은 관련 법령, 본 약관, 서비스 이용 안내 및 주의 사항을 준수해야
             하며, 회사의 정상적인 업무를 방해하는 행위를 해서는 안 됩니다.
           </p>
           <p>회원은 다음 각 호의 행위를 하여서는 안 됩니다.</p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>서비스 신청 또는 변경 시 허위 사실을 기재하거나 타인의 정보를 도용하는 행위</li>
             <li>회사 또는 제3자의 지식재산권 등 권리를 침해하는 행위</li>
             <li>서비스 운영을 방해하기 위한 자동화 스크립트, 크롤링, 비정상적 트래픽 유발 행위</li>
@@ -171,7 +171,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제9조 (콘텐츠 및 지식재산권)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제9조 (콘텐츠 및 지식재산권)</h2>
           <p>
             서비스와 관련된 모든 소프트웨어, 디자인, 로고, 상표, 데이터베이스 등
             지식재산권은 회사 또는 회사에 라이선스를 제공한 자에게 귀속됩니다.
@@ -188,7 +188,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제10조 (제3자 서비스 및 광고)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제10조 (제3자 서비스 및 광고)</h2>
           <p>
             서비스에는 외부 지도 서비스, 광고 네트워크, 결제 대행사 등 제3자가
             제공하는 기능이 포함될 수 있습니다.
@@ -206,7 +206,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제11조 (개인정보 보호)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제11조 (개인정보 보호)</h2>
           <p>
             회사는 개인정보 보호법 등 관련 법령을 준수하며, 회원의 개인정보를
             보호하기 위해 개인정보처리방침을 제정하고 공개합니다.
@@ -222,12 +222,12 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제12조 (이용 제한)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제12조 (이용 제한)</h2>
           <p>
             회사는 회원이 약관을 위반하거나 다음 각 호에 해당하는 경우 사전 통지
             없이 서비스 이용을 제한하거나 계정을 해지할 수 있습니다.
           </p>
-          <ul className="ml-6 list-disc space-y-1 text-stone-600">
+          <ul className="ml-6 list-disc space-y-1 text-fg-muted">
             <li>서비스의 안정적인 운영을 방해하는 경우</li>
             <li>타인의 권리를 침해하거나 위법 행위를 하는 경우</li>
             <li>사진, 위치 정보 등 개인정보를 무단으로 수집하는 경우</li>
@@ -240,7 +240,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제13조 (계약 해지)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제13조 (계약 해지)</h2>
           <p>
             회원은 언제든지 서비스 내 탈퇴 기능을 이용하여 이용 계약을 해지할 수
             있습니다.
@@ -256,7 +256,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제14조 (면책)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제14조 (면책)</h2>
           <p>
             회사는 천재지변, 전쟁, 테러, 정전, 통신 장애, 법령 또는 정부의 사실상
             또는 법적 조치 등 회사의 합리적인 통제를 벗어난 사유로 서비스를 제공할
@@ -271,7 +271,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제15조 (손해배상)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제15조 (손해배상)</h2>
           <p>
             회사 또는 회원이 본 약관을 위반하여 상대방에게 손해가 발생한 경우 귀책
             당사자는 그 손해를 배상해야 합니다.
@@ -283,7 +283,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제16조 (통지)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제16조 (통지)</h2>
           <p>
             회사가 회원에게 통지를 하는 경우 회원이 등록한 이메일 주소 또는 서비스
             내 알림 수단을 통해 할 수 있습니다.
@@ -295,7 +295,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제17조 (준거법 및 재판관할)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제17조 (준거법 및 재판관할)</h2>
           <p>
             본 약관과 회사와 회원 간에 발생한 분쟁에는 대한민국 법을 준거법으로
             합니다.
@@ -307,7 +307,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
         </article>
 
         <article>
-          <h2 className="mb-3 text-xl font-bold text-stone-900">제18조 (부칙)</h2>
+          <h2 className="mb-3 text-xl font-bold text-fg">제18조 (부칙)</h2>
           <p>
             본 약관은 2026년 4월 14일부터 시행되며, 이전에 시행되던 이용약관은 본
             약관으로 대체됩니다.

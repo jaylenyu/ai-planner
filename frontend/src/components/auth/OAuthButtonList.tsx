@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
-import { API_BASE_URL } from '../../lib/api';
+import { API_LINK_BASE_URL } from '../../lib/api';
 
 interface OAuthProviderMeta {
   id: 'google' | 'kakao' | 'naver';
@@ -130,7 +130,7 @@ export function OAuthButtonList({ actionLabel, className }: OAuthButtonListProps
         {providers.map((provider) => (
           <a
             key={provider.id}
-            href={`${API_BASE_URL}/auth/${provider.id}`}
+            href={`${API_LINK_BASE_URL}/auth/${provider.id}`}
             aria-label={`${provider.name}로 ${actionLabel}`}
             className={cn(
               'inline-flex min-h-(--ctl-md) min-w-0 items-center justify-center gap-1.5 rounded-btn border-(length:--bw) px-2 text-[0.9375rem] font-bold whitespace-nowrap no-underline',

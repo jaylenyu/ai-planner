@@ -19,7 +19,7 @@ export function AdminShell({
 
   return (
     <AdminSessionProvider value={{ adminEmail, adminReadOnly }}>
-      <div data-density="compact" className="flex min-h-screen bg-background text-fg">
+      <div data-density="compact" className="flex min-h-screen bg-bg text-fg">
         <aside className="sticky top-0 hidden h-screen w-54 shrink-0 border-r border-border bg-surface lg:block">
           <AdminSidebar />
         </aside>

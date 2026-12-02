@@ -12,7 +12,7 @@ const OPTIONS: { value: ThemePreference; label: string; Icon: typeof Sun }[] = [
 ];
 
 /**
- * 기본: 시스템/라이트/다크 라디오 3개. compact: 좁은 모바일 헤더용 한 개짜리 순환 버튼(44px, 누를 때마다 시스템 -> 라이트 -> 다크).
+ * 기본: 시스템/라이트/다크 라디오 3개. 마우스 포인터에서는 32px(WCAG 2.5.8 최소 24px 충족), 터치(pointer: coarse)에서는 44px 로 커진다. compact: 좁은 모바일 헤더용 한 개짜리 순환 버튼(44px, 누를 때마다 시스템 -> 라이트 -> 다크).
  */
 export function ThemeToggle({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const { theme, setTheme } = useTheme();
@@ -71,7 +71,7 @@ export function ThemeToggle({ className = '', compact = false }: { className?: s
             tabIndex={selected ? 0 : -1}
             onClick={() => setTheme(value)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`flex h-8 w-8 items-center justify-center rounded-pill transition-colors ${
+            className={`flex h-8 w-8 items-center justify-center rounded-pill transition-colors pointer-coarse:size-11 ${
               selected ? 'bg-brand-600 text-on-brand' : 'text-fg-muted hover:bg-surface-2'
             }`}
           >
