@@ -63,7 +63,7 @@ export function PlanInputForm({
     <form
       onSubmit={handleSubmit}
       className={cn(
-        'grid min-w-0',
+        'grid min-w-0 grid-cols-[minmax(0,1fr)]',
         compact
           ? 'gap-3 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center'
           : 'gap-6 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10',
@@ -128,7 +128,7 @@ export function PlanInputForm({
         </Field>
 
         {compact ? null : (
-          <div>
+          <div className="min-w-0">
             <p className="mb-2 text-[0.9375rem] font-bold">예시로 시작하기</p>
             <ul className="-mx-4 flex snap-x list-none gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:overflow-visible lg:px-0">
               {EXAMPLES.map(({ text, Icon }) => (

@@ -94,7 +94,7 @@ export default function AdminUserDetailPage() {
       />
 
       <Card className="grid min-w-0 gap-4">
-        <Tabs variant="underline" value={tab} onValueChange={(v) => setTab(v as TabKey)}>
+        <Tabs variant="underline" className="min-w-0" value={tab} onValueChange={(v) => setTab(v as TabKey)}>
           <TabsList aria-label="사용자 상세 탭">
             {tabs.map((item) => (
               <TabsTrigger key={item.key} value={item.key}>

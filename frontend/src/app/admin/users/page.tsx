@@ -369,7 +369,7 @@ export default function AdminUsersPage() {
           onColumnVisibilityChange={setColumnVisibility}
         />
 
-        <ul className="grid gap-3 lg:hidden">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:hidden">
           {items.map((user) => (
             <li key={user.id} className="grid gap-3 rounded-lg border-(length:--bw) border-border p-3">
               <div className="flex items-start justify-between gap-3">

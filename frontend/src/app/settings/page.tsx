@@ -81,7 +81,7 @@ function SettingsContent() {
       <main id="main" className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
         <h1 className="mb-4 text-h2 font-extrabold">설정</h1>
 
-        <Tabs variant="underline" value={tab} onValueChange={onTabChange}>
+        <Tabs variant="underline" className="min-w-0" value={tab} onValueChange={onTabChange}>
           <TabsList aria-label="설정 구역">
             {TABS.map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
