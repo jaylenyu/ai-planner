@@ -19,10 +19,10 @@ public record SecurityProperties(
         Boolean secureCookies) {
 
     /**
-     * @param trustForwardedFor read X-Forwarded-For only when true (nginx must overwrite it, see docs)
+     * @param trustForwardedFor read X-Forwarded-For (default true; only honoured from a private/loopback socket peer, rightmost hop)
      * @param trustedHops number of proxies in front of the app; the Nth entry from the right is the client
      */
-    public record ClientIp(@DefaultValue("false") boolean trustForwardedFor, @DefaultValue("1") int trustedHops) {}
+    public record ClientIp(@DefaultValue("true") boolean trustForwardedFor, @DefaultValue("1") int trustedHops) {}
 
     /** @param rules per-endpoint rules keyed by name; a missing rule means "no limit" for that endpoint */
     public record RateLimit(

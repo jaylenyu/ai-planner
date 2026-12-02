@@ -21,7 +21,19 @@ class ClientIpResolverTest {
     }
 
     @Test
-    void defaultIgnoresTheHeaderSoAClientCannotPickItsOwnBucket() {
+    void defaultsAreOnWithOneHopAndGateOnThePeer() {
+        SecurityProperties.ClientIp d = new SecurityProperties.ClientIp(true, 1);
+        ClientIpResolver byDefault = new ClientIpResolver(new SecurityProperties(d, null, null, null, null, null));
+        // behind nginx (private peer): the proxy-appended rightmost entry, spoofed prefix ignored
+        assertThat(byDefault.resolve(req("172.18.0.5", "6.6.6.6, 198.51.100.7"))).isEqualTo("198.51.100.7");
+        // local development, no header: the loopback socket
+        assertThat(byDefault.resolve(req("127.0.0.1", null))).isEqualTo("127.0.0.1");
+        // Internet peer straight to the container: forged header ignored
+        assertThat(byDefault.resolve(req("203.0.113.9", "1.2.3.4"))).isEqualTo("203.0.113.9");
+    }
+
+    @Test
+    void disabledIgnoresTheHeaderSoAClientCannotPickItsOwnBucket() {
         assertThat(resolver(false, 1).resolve(req("203.0.113.9", "1.2.3.4"))).isEqualTo("203.0.113.9");
         assertThat(resolver(false, 1).resolve(req("172.18.0.5", "1.2.3.4"))).isEqualTo("172.18.0.5");
     }

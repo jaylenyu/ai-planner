@@ -13,7 +13,7 @@ Redis 를 쓰는 환경(REDIS_HOST 설정)에서는 `RedisService` 가 Redis 를
 | 응답 시간 균일화 | 없는 이메일/소셜 전용 계정도 더미 BCrypt 비교, 잠금도 없는 이메일에 동일 적용 | - |
 | 레이트 리밋 | 엔드포인트별 고정 창(IP / 이메일 / 전체), 초과 시 429 + `Retry-After` | 아래 표 |
 | Turnstile | `app.security.turnstile.required=true` 면 키 없이 기동 실패, 토큰 누락·실패 거부 | `false` |
-| 클라이언트 IP | `ClientIpResolver` 하나로 통일. 기본은 소켓 주소만 사용 | `trust-forwarded-for=false` |
+| 클라이언트 IP | `ClientIpResolver` 하나로 통일. 사설 peer 일 때만 XFF 의 오른쪽 hop 사용 | `trust-forwarded-for=true` |
 | AI 일일 한도 | 인증 뒤 userId 로 원자적 카운트(비로그인은 IP) | `DAILY_API_LIMIT`(500) |
 | 비밀번호 재설정 | 토큰 원자적 1회 소비, 완료 시 refresh 전체 폐기, 비밀번호 8~32자 | - |
 | 이메일 변경 | 현재 비밀번호(소셜 전용은 password-setup 인증 토큰) 재확인, refresh 전체 폐기 | - |
@@ -39,25 +39,20 @@ Redis 를 쓰는 환경(REDIS_HOST 설정)에서는 `RedisService` 가 Redis 를
 
 필터는 보안 체인 안(CORS 뒤, JWT 필터 앞)에서 `POST` 만 검사한다. 이메일 한도가 있는 규칙은 요청 본문(8KB 상한)에서 `email` 만 읽고 본문을 그대로 컨트롤러에 넘긴다.
 
-## 클라이언트 IP 와 nginx (배포 전 필수)
+## 클라이언트 IP 와 nginx
 
-기본값(`TRUST_FORWARDED_FOR=false`)은 `X-Forwarded-For` 를 **무시**한다. 그런데 prod 는 nginx 뒤에 있으므로 켜지 않으면 모든 사용자가 nginx 컨테이너 IP 하나로 보여
-IP 기준 한도·잠금이 전 사용자 공용이 된다. 따라서 nginx 가 헤더를 덮어쓰는 것을 확인한 뒤 `.env` 에 다음을 둔다.
+기본값(`TRUST_FORWARDED_FOR=true`, `TRUSTED_PROXY_HOPS=1`)은 켜져 있다. prod 는 항상 nginx 뒤라서 꺼 두면 모든 사용자가 nginx 컨테이너 IP 하나로 보여
+IP 기준 한도·잠금을 전원이 공유하기 때문이다. `.env` 설정을 빠뜨려도 장애가 나지 않는다.
 
-```
-TRUST_FORWARDED_FOR=true
-TRUSTED_PROXY_HOPS=1
-```
+- 소켓 상대가 사설/루프백 주소일 때만 `X-Forwarded-For` 를 본다. 공인 IP 가 컨테이너에 직접 붙으면 헤더를 무시한다(위조 방지).
+- 맨 앞(클라이언트가 임의로 넣을 수 있는) 항목이 아니라 오른쪽에서 `TRUSTED_PROXY_HOPS` 번째 항목을 쓴다.
+  nginx 가 `$proxy_add_x_forwarded_for` 로 이어붙이든 `$remote_addr` 로 덮어쓰든 오른쪽 끝이 nginx 가 본 실제 클라이언트다.
+- 헤더가 없거나 비정상이면 소켓 주소를 쓴다. 로컬 개발(루프백 직접 호출)도 그대로 동작한다.
+- 끄려면 `TRUST_FORWARDED_FOR=false`. Spring 의 `server.forward-headers-strategy` 는 쓰지 않는다(요청 스킴/주소 전체를 바꾸므로 범위가 넓다).
 
-nginx 설정 전제:
-
-```
-proxy_set_header X-Forwarded-For $remote_addr;   # 클라이언트가 보낸 값을 버리고 실제 접속 주소로 덮어쓴다
-```
-
-리졸버는 (1) 소켓 상대가 사설/루프백 주소일 때만 헤더를 보고 (컨테이너 포트가 인터넷에 직접 열려 있어도 위조 불가),
-(2) 맨 앞(클라이언트가 임의로 넣을 수 있는) 항목이 아니라 오른쪽에서 `TRUSTED_PROXY_HOPS` 번째 항목을 쓴다.
-Spring 의 `server.forward-headers-strategy` 는 사용하지 않는다(요청 스킴/주소 전체를 바꾸므로 범위가 넓다).
+배포 전 확인(1순위): nginx 가 프록시 헤더를 **이어붙이거나 덮어쓰는지** 확인한다 (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` 또는 `$remote_addr`).
+`X-Forwarded-For` 를 아예 전달하지 않으면 소켓(nginx) 주소가 쓰여 IP 한도가 공용이 되고,
+nginx 앞에 CDN/로드밸런서가 하나 더 있으면 `TRUSTED_PROXY_HOPS=2` 로 올린다.
 
 ## Turnstile 켜는 순서
 

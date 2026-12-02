@@ -125,8 +125,8 @@ class AuthControllerTest {
         mvc.perform(post("/api/auth/login").header("x-forwarded-for", "9.9.9.9, 1.1.1.1").contentType(JSON)
                         .content("{\"email\":\"a@b.com\",\"password\":\"x\"}"))
                 .andExpect(status().isCreated());
-        // X-Forwarded-For is NOT trusted by default: the socket address is used (MockMvc: 127.0.0.1)
-        verify(authService).login(eq(new LoginRequest("a@b.com", "x")), eq("127.0.0.1"));
+        // loopback peer + default trust: the rightmost X-Forwarded-For entry (what the proxy appended) is the client
+        verify(authService).login(eq(new LoginRequest("a@b.com", "x")), eq("1.1.1.1"));
         mvc.perform(post("/api/auth/admin/login").contentType(JSON).content("{\"email\":\"a@b.com\",\"password\":\"x\"}"))
                 .andExpect(status().isCreated());
     }

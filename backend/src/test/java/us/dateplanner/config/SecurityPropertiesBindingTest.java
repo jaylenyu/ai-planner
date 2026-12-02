@@ -30,7 +30,8 @@ class SecurityPropertiesBindingTest {
     void applicationYmlDefaultsBind() {
         runner().withPropertyValues("app.jwt.secret=x").run(ctx -> {
             SecurityProperties p = ctx.getBean(SecurityProperties.class);
-            assertThat(p.clientIp().trustForwardedFor()).isFalse(); // safe default
+            assertThat(p.clientIp().trustForwardedFor()).isTrue(); // on by default (peer-gated, rightmost hop)
+            assertThat(p.clientIp().trustedHops()).isEqualTo(1);
             assertThat(p.turnstile().required()).isFalse();
             assertThat(p.localStore().maxKeys()).isEqualTo(20_000);
             assertThat(p.loginLock().maxFails()).isEqualTo(5);

@@ -82,9 +82,10 @@ app:
   # Docs: docs/security-auth-defenses.md
   security:
     client-ip:
-      # false = ignore X-Forwarded-For (safe default). Set TRUST_FORWARDED_FOR=true ONLY behind nginx that overwrites
-      # the header (proxy_set_header X-Forwarded-For $remote_addr). Without it every user shares the nginx IP.
-      trust-forwarded-for: ${TRUST_FORWARDED_FOR:false}
+      # On by default: prod always sits behind nginx, and without it every user would share the nginx IP. Still safe:
+      # the header is only read when the socket peer is private/loopback, and the entry trusted-hops from the RIGHT is
+      # used (the one nginx wrote, for both $remote_addr and $proxy_add_x_forwarded_for). Set false to ignore it.
+      trust-forwarded-for: ${TRUST_FORWARDED_FOR:true}
       trusted-hops: ${TRUSTED_PROXY_HOPS:1}
     local-store:
       # Fallback for RedisService when REDIS_HOST is unset: ~20k small keys is about 5 MB, far below the 320 MB limit.
