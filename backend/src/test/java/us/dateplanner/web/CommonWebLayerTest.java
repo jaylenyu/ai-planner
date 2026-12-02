@@ -195,8 +195,9 @@ class CommonWebLayerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("healthy"))
                 .andExpect(jsonPath("$.services.database").value("healthy"))
-                .andExpect(jsonPath("$.memory.heapUsed").exists())
-                .andExpect(jsonPath("$.uptime").isNumber())
+                .andExpect(jsonPath("$.memory").doesNotExist())
+                .andExpect(jsonPath("$.uptime").doesNotExist())
+                .andExpect(jsonPath("$.apiBudget").doesNotExist())
                 .andExpect(jsonPath("$.timestamp").exists());
     }
 
@@ -214,7 +215,10 @@ class CommonWebLayerTest {
     void versionIsPublicUnderApiPrefix() throws Exception {
         mvc.perform(get("/api/version"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").exists());
+                .andExpect(jsonPath("$.version").exists())
+                .andExpect(jsonPath("$.runtime").value("java"))
+                .andExpect(jsonPath("$.node").doesNotExist())
+                .andExpect(jsonPath("$.platform").doesNotExist());
         mvc.perform(get("/version")).andExpect(status().isUnauthorized());
     }
 }
