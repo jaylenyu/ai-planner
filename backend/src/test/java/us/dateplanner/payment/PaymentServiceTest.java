@@ -416,7 +416,7 @@ class PaymentServiceTest {
     }
 
     @Test
-    void 웹훅_시크릿이_설정되면_서명_시간_검증을_통과해야_처리한다() throws Exception {
+    void 웹훅_서명_불일치는_기본_로그만_strict면_401() throws Exception {
         tossKey = "sk_live";
         env.setProperty("TOSS_WEBHOOK_SECRET", "whsec");
         service = newService();
@@ -427,7 +427,16 @@ class PaymentServiceTest {
         String time = "2026-04-16T00:01:00+00:00"; // 60s after the fixed clock
         String good = "v1:" + sign("whsec", body, time);
 
-        // missing / wrong / stale / tampered body => 401 and nothing happens
+        // default (not strict): a bad signature only logs; the Toss lookup still decides
+        service.handleWebhook(body, null, null);
+        assertThat(p.getStatus()).isEqualTo("CANCELED"); // lookup said CANCELED, applied despite the missing signature
+        p.setStatus("READY");
+        service.handleWebhook(body, "v1:" + sign("other", body, time), time);
+        assertThat(p.getStatus()).isEqualTo("CANCELED");
+        p.setStatus("READY");
+
+        // strict: missing / wrong / stale / tampered body => 401 and nothing happens
+        env.setProperty("TOSS_WEBHOOK_STRICT", "true");
         assertThatThrownBy(() -> service.handleWebhook(body, null, null)).isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> service.handleWebhook(body, "v1:" + sign("other", body, time), time))
                 .isInstanceOf(ApiException.class);

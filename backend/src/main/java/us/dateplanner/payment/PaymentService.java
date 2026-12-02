@@ -354,19 +354,27 @@ public class PaymentService {
     }
 
     /**
-     * Toss webhook entry point (public endpoint). Defense in depth:
-     * 1) if TOSS_WEBHOOK_SECRET is set, the {@code tosspayments-webhook-signature} header (HMAC-SHA256 over
-     *    "{rawBody}:{transmission-time}", base64, one or more "v1:" values) must match and the transmission time
-     *    must be within 5 minutes; otherwise 401;
-     * 2) whatever the body claims, the state is re-read from Toss (GET /v1/payments/orders/{orderId}) and only that
-     *    verified state is applied, see {@link #handleWebhook(Map)}.
+     * Toss webhook entry point (public endpoint). Forgery defense does not depend on the signature: whatever the
+     * body claims, the state is re-read from Toss (GET /v1/payments/orders/{orderId}) and only that verified state
+     * is applied after orderId/paymentKey/amount match our row, see {@link #handleWebhook(Map)}.
+     *
+     * <p>The signature (HMAC-SHA256 over "{rawBody}:{transmission-time}", base64 "v1:" values, 5 minute window) is
+     * checked when TOSS_WEBHOOK_SECRET is set, but it is only observed by default: a mismatch logs
+     * "webhook signature mismatch" and processing continues, because it is not confirmed that TOSS_WEBHOOK_SECRET
+     * equals the key Toss signs with. Rollout: watch the logs; once "webhook signature verified" shows up for real
+     * Toss events, set TOSS_WEBHOOK_STRICT=true (app.payment.toss.webhook-strict) to answer mismatches with 401.
      */
     public WebhookAck handleWebhook(String rawBody, String signatureHeader, String transmissionTime) {
         String webhookSecret = env.getProperty("TOSS_WEBHOOK_SECRET");
-        if (webhookSecret != null && !webhookSecret.isBlank()
-                && !verifyWebhookSignature(webhookSecret.trim(), rawBody, signatureHeader, transmissionTime)) {
-            log.warn("Toss webhook rejected: invalid signature or stale transmission time");
-            throw ApiException.unauthorized("웹훅 서명이 올바르지 않습니다.");
+        if (webhookSecret != null && !webhookSecret.isBlank()) {
+            if (verifyWebhookSignature(webhookSecret.trim(), rawBody, signatureHeader, transmissionTime)) {
+                log.info("webhook signature verified");
+            } else if (webhookStrict()) {
+                log.warn("webhook signature mismatch (strict: rejected)");
+                throw ApiException.unauthorized("웹훅 서명이 올바르지 않습니다.");
+            } else {
+                log.warn("webhook signature mismatch (not enforced, continuing with Toss lookup)");
+            }
         }
         if (rawBody == null || rawBody.isBlank()) {
             return new WebhookAck(true);
@@ -378,6 +386,14 @@ public class PaymentService {
             return new WebhookAck(true);
         }
         return handleWebhook(body);
+    }
+
+    private boolean webhookStrict() {
+        String v = env.getProperty("app.payment.toss.webhook-strict");
+        if (v == null || v.isBlank()) {
+            v = env.getProperty("TOSS_WEBHOOK_STRICT");
+        }
+        return v != null && Boolean.parseBoolean(v.trim());
     }
 
     boolean verifyWebhookSignature(String secret, String rawBody, String signatureHeader, String transmissionTime) {
