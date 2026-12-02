@@ -16,4 +16,8 @@ public interface WorkspaceInviteRepository extends JpaRepository<WorkspaceInvite
             String workspaceId, String status, Instant now);
 
     List<WorkspaceInvite> findByWorkspaceIdOrderByCreatedAtDesc(String workspaceId);
+
+    long countByInviterIdAndCreatedAtAfter(String inviterId, Instant after);
+
+    long countByWorkspaceIdAndCreatedAtAfter(String workspaceId, Instant after);
 }

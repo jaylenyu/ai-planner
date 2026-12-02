@@ -36,6 +36,7 @@ public class WorkspaceService {
 
     private static final int WORKSPACE_MEMBER_LIMIT = 2;
     private static final long INVITE_TTL_DAYS = 7;
+    static final int MAX_INVITES_PER_DAY = 10;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final WorkspaceRepository workspaces;
@@ -139,6 +140,14 @@ public class WorkspaceService {
         List<WorkspaceMember> workspaceMembers = members.findByWorkspaceIdOrderByJoinedAtAsc(workspaceId);
         if (workspaceMembers.size() >= WORKSPACE_MEMBER_LIMIT) {
             throw ApiException.badRequest("커플 플랜은 최대 2명까지 참여할 수 있습니다.");
+        }
+
+        // Daily invite cap (each invite can send a mail): per inviter and per workspace, counted from the DB so
+        // it survives restarts and needs no extra in-memory state.
+        Instant dayAgo = Instant.now().minus(1, ChronoUnit.DAYS);
+        if (invites.countByInviterIdAndCreatedAtAfter(userId, dayAgo) >= MAX_INVITES_PER_DAY
+                || invites.countByWorkspaceIdAndCreatedAtAfter(workspaceId, dayAgo) >= MAX_INVITES_PER_DAY) {
+            throw ApiException.tooManyRequests("하루에 보낼 수 있는 초대 수를 초과했어요. 내일 다시 시도해 주세요.");
         }
 
         String email = dto.email().trim().toLowerCase();
