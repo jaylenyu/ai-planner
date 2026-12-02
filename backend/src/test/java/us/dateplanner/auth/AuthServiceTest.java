@@ -608,6 +608,20 @@ class AuthServiceTest {
     }
 
     @Test
+    void updateEmailForAccountWithoutEmailNeedsOnlyTheVerifiedMarker() {
+        User noEmail = user("n", null, null);
+        when(users.findById("n")).thenReturn(Optional.of(noEmail));
+        when(users.findFirstByEmailAndIdNot("m@b.com", "n")).thenReturn(Optional.empty());
+
+        TokenPair pair = service.updateEmail("n", new UpdateEmailRequest("M@b.com"));
+
+        verify(emailVerification).assertVerified("m@b.com");
+        assertThat(noEmail.getEmail()).isEqualTo("m@b.com");
+        assertThat(pair.accessToken()).isNotBlank();
+        verify(refreshTokens).deleteAllByUserId("n");
+    }
+
+    @Test
     void updateEmailNeedsTheCurrentPasswordOrThePasswordSetupToken() {
         User withPw = user("u", "old@b.com", "pw12345678");
         when(users.findById("u")).thenReturn(Optional.of(withPw));

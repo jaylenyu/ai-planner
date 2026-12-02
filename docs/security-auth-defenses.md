@@ -16,7 +16,7 @@ Redis 를 쓰는 환경(REDIS_HOST 설정)에서는 `RedisService` 가 Redis 를
 | 클라이언트 IP | `ClientIpResolver` 하나로 통일. 사설 peer 일 때만 XFF 의 오른쪽 hop 사용 | `trust-forwarded-for=true` |
 | AI 일일 한도 | 인증 뒤 userId 로 원자적 카운트(비로그인은 IP) | `DAILY_API_LIMIT`(500) |
 | 비밀번호 재설정 | 토큰 원자적 1회 소비, 완료 시 refresh 전체 폐기, 비밀번호 8~32자 | - |
-| 이메일 변경 | 현재 비밀번호(소셜 전용은 password-setup 인증 토큰) 재확인, refresh 전체 폐기 | - |
+| 이메일 변경 | 이메일이 있는 계정은 현재 비밀번호(소셜 전용은 password-setup 인증 토큰) 재확인, 이메일 없는 계정의 등록은 인증 코드만, refresh 전체 폐기 | - |
 | 인증 코드 | `INCR` 결과로 판정, 상수 시간 비교, 이메일당 일일 20회, 재전송이 시도 횟수를 초기화하지 않음 | 코드당 5회 |
 | JWT | 목적 토큰(`purpose`/`typ`)은 액세스로 거부, 시작 시 비밀키 32바이트 미만 거부 | - |
 | 링크 쿠키 | `Secure` (app.url 이 https 면 자동) | `app.security.secure-cookies` 로 강제 |
@@ -71,7 +71,7 @@ nginx 앞에 CDN/로드밸런서가 하나 더 있으면 `TRUSTED_PROXY_HOPS=2` 
 
 ## 사용자에게 보이는 변화 (프론트 영향)
 
-- 이메일 변경(`PATCH /api/auth/email`): 본문에 `currentPassword`(비밀번호 계정) 또는 `verifyToken`(소셜 전용, password-setup 흐름) 필요. 성공 시 새 토큰 쌍이 오고 다른 세션은 로그아웃된다.
+- 이메일 변경(`PATCH /api/auth/email`): 이메일이 이미 있는 계정은 비밀번호 계정이면 `currentPassword`, 소셜 전용이면 `verifyToken`(password-setup 흐름)이 필요하다. 이메일이 아직 없는 소셜 전용 계정의 '이메일 등록'은 기존대로 새 이메일의 인증 코드 통과만으로 가능하다(코드 일일 한도·레이트 리밋은 적용). 어느 경우든 성공 시 새 토큰 쌍이 오고 다른 세션은 로그아웃된다.
 - 비밀번호 재설정 최소 길이 6 → 8, 최대 32. 완료 시 모든 기기에서 로그아웃.
 - 429 응답에 `Retry-After` 헤더.
 - `forgot-password` 는 `captchaToken` 선택 필드가 생겼다(`TURNSTILE_REQUIRED=true` 일 때 필수).

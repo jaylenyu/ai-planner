@@ -694,19 +694,23 @@ public class AuthService {
         String email = dto.email().strip().toLowerCase(Locale.ROOT);
         User user = users.findById(userId).orElseThrow(() -> new IllegalStateException("User not found: " + userId));
 
-        // 탈취된 액세스 토큰만으로 이메일(= 계정 복구 수단)을 바꾸지 못하도록 재확인
-        if (user.getPassword() != null) {
-            if (dto.currentPassword() == null || dto.currentPassword().isEmpty()) {
-                throw ApiException.badRequest("현재 비밀번호를 입력해주세요.");
+        // 탈취된 액세스 토큰만으로 이메일(= 계정 복구 수단)을 바꾸지 못하도록 재확인.
+        // 이메일이 아직 없는 계정(소셜 전용의 이메일 등록 단계)은 새 이메일의 인증 코드 통과 마커만으로 등록한다
+        // (password-setup 은 이메일이 있어야 시작되므로 verifyToken 을 받을 방법이 없다).
+        if (user.getEmail() != null) {
+            if (user.getPassword() != null) {
+                if (dto.currentPassword() == null || dto.currentPassword().isEmpty()) {
+                    throw ApiException.badRequest("현재 비밀번호를 입력해주세요.");
+                }
+                if (!passwordMatches(dto.currentPassword(), user.getPassword())) {
+                    throw ApiException.unauthorized("현재 비밀번호가 올바르지 않습니다.");
+                }
+            } else {
+                if (dto.verifyToken() == null || dto.verifyToken().isEmpty()) {
+                    throw ApiException.badRequest("인증 토큰이 필요합니다.");
+                }
+                verifyPasswordSetupToken(dto.verifyToken(), userId);
             }
-            if (!passwordMatches(dto.currentPassword(), user.getPassword())) {
-                throw ApiException.unauthorized("현재 비밀번호가 올바르지 않습니다.");
-            }
-        } else {
-            if (dto.verifyToken() == null || dto.verifyToken().isEmpty()) {
-                throw ApiException.badRequest("인증 토큰이 필요합니다.");
-            }
-            verifyPasswordSetupToken(dto.verifyToken(), userId);
         }
 
         emailVerification.assertVerified(email);
