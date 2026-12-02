@@ -23,7 +23,11 @@ public class AdminController {
     private final OpsService opsService;
     private final Ga4Service ga4Service;
 
-    public AdminController(AdminService adminService, OpsService opsService, Ga4Service ga4Service) {
+    private final DemoMasker demoMasker;
+
+    public AdminController(AdminService adminService, OpsService opsService, Ga4Service ga4Service,
+                           DemoMasker demoMasker) {
+        this.demoMasker = demoMasker;
         this.adminService = adminService;
         this.opsService = opsService;
         this.ga4Service = ga4Service;
@@ -68,7 +72,12 @@ public class AdminController {
             @RequestParam(required = false) String emailVerified,
             @RequestParam(required = false) String subscriptionStatus,
             @RequestParam(required = false) String page,
-            @RequestParam(required = false) String limit) {
+            @RequestParam(required = false) String limit,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        // The demo account must not probe real emails/ids through the search box (the rows are masked, the hit count is not).
+        if (currentUser.publicDemo()) {
+            search = null;
+        }
         Double pageNum = jsNumber(page);
         Double limitNum = jsNumber(limit);
         return adminService.listUsers(new AdminService.UserListFilters(
@@ -78,8 +87,10 @@ public class AdminController {
     }
 
     @GetMapping("/users/{id}")
-    public Map<String, Object> user(@PathVariable String id) {
-        return adminService.getUser(id);
+    public Map<String, Object> user(@PathVariable String id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        // The demo UI only knows pseudonymous ids; map them back to the real row (the response is masked again).
+        String realId = currentUser.publicDemo() ? demoMasker.resolve(id, adminService.allUserIds()) : id;
+        return adminService.getUser(realId);
     }
 
     @PatchMapping("/users/{id}/role")

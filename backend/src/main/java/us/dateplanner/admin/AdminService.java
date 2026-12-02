@@ -108,6 +108,10 @@ public class AdminService {
         return paged(result.items(), result.total(), page, limit);
     }
 
+    public List<String> allUserIds() {
+        return repo.allUserIds();
+    }
+
     public Map<String, Object> getUser(String userId) {
         return repo.findUserDetail(userId).orElseThrow(() -> ApiException.notFound("사용자를 찾을 수 없습니다."));
     }
