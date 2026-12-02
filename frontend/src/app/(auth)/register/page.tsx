@@ -17,6 +17,7 @@ import { PasswordStep } from "./_components/PasswordStep";
 import { RegisterProgress } from "./_components/RegisterProgress";
 import { SuccessStep } from "./_components/SuccessStep";
 import { useEmailVerification } from "./_hooks/useEmailVerification";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 import { useRegisterTimer } from "./_hooks/useRegisterTimer";
 import {
   CODE_TTL,
@@ -43,7 +44,7 @@ function RegisterPageContent() {
   const [openPolicy, setOpenPolicy] = useState<"terms" | "privacy" | null>(
     null,
   );
-  const redirectPath = searchParams.get("redirect") || "/plan";
+  const redirectPath = safeRedirectPath(searchParams.get("redirect"));
 
   const timer = useRegisterTimer();
   const { startTimer, clearRegisterTimer } = timer;
