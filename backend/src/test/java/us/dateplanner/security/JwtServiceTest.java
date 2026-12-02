@@ -49,6 +49,22 @@ class JwtServiceTest {
     }
 
     @Test
+    void secretShorterThan32BytesIsRejectedAtStartup() {
+        assertThatThrownBy(() -> new JwtService(props("a".repeat(31), "15m")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("at least 32 bytes");
+        new JwtService(props("a".repeat(32), "15m")); // exactly 32 bytes is fine
+    }
+
+    @Test
+    void accessTokensCarryTheAccessTypeAndPurposeTokensDoNot() {
+        JwtService svc = new JwtService(props(SECRET, "15m"));
+        assertThat(svc.parse(svc.issueAccessToken(Map.of(), "u1")).orElseThrow().get("typ")).isEqualTo("access");
+        assertThat(svc.parse(svc.issueToken(Map.of("purpose", "password_setup"), "u1", Duration.ofMinutes(5)))
+                .orElseThrow().get("typ")).isNull();
+    }
+
+    @Test
     void parsesJsonwebtokenStyleDurations() {
         assertThat(JwtService.parseDuration("15m")).isEqualTo(Duration.ofMinutes(15));
         assertThat(JwtService.parseDuration("1h")).isEqualTo(Duration.ofHours(1));
