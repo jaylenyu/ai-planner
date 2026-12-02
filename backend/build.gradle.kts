@@ -17,7 +17,7 @@ repositories {
     mavenCentral()
 }
 
-val jjwtVersion = "0.12.6"
+val jjwtVersion = "0.13.0"
 val sentryVersion = "8.20.0"
 val awsSdkVersion = "2.59.11"
 
