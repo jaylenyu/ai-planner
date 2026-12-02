@@ -272,7 +272,8 @@ export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewPro
         )}
       >
         {hasNaverKey ? (
-          <div ref={mapRef} id="naver-map" className="absolute inset-0" />
+          {/* 네이버 지도 SDK 가 컨테이너에 position: relative 를 직접 지정하므로 absolute inset-0 은 무시돼 높이가 0 이 된다. 크기를 명시한다. */}
+          <div ref={mapRef} id="naver-map" className="size-full" />
         ) : (
           <MapFallback items={items} polyline={polyline} selectedOrder={selectedOrder} onSelect={onSelect} selectedItem={selectedItem} />
         )}
