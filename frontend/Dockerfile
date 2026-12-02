@@ -1,5 +1,5 @@
 # Stage 1: Builder
-FROM node:22-alpine AS builder
+FROM node:25-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
@@ -34,7 +34,7 @@ ENV SENTRY_PROJECT=$SENTRY_PROJECT
 RUN npm run build
 
 # Stage 2: Production runner
-FROM node:22-alpine AS runner
+FROM node:25-alpine AS runner
 WORKDIR /app
 ARG NEXT_PUBLIC_TOSS_CLIENT_KEY
 ARG NEXT_PUBLIC_SENTRY_DSN
