@@ -6,6 +6,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -13,9 +14,15 @@ import org.springframework.stereotype.Service;
 import us.dateplanner.config.AppProperties;
 
 /**
- * Port of the NestJS RedisService. REDIS_HOST unset => disabled (every call is a safe no-op).
- * The first use attempts a connection; if that fails Redis is disabled for the rest of the process
- * (same as the NestJS getClient() behaviour). Command errors are logged and answered neutrally.
+ * Port of the NestJS RedisService with a bounded in-memory fallback.
+ *
+ * <p>When REDIS_HOST is unset (production today), when the first connection attempt fails, or when a single
+ * command fails, the call is served by {@link LocalKeyValueStore} (capped key count, per-key TTL, scheduled
+ * expiry; single instance only, reset on restart). Login lockout, e-mail code cool-downs and attempt counters
+ * therefore keep working instead of silently turning into no-ops (the old fail-open behaviour).
+ *
+ * <p>{@link #isEnabled()} still means "a real Redis is reachable"; callers that only want a cache (places,
+ * alias learning) keep gating on it so they do not fill the in-memory store.
  */
 @Service
 public class RedisService {
@@ -25,21 +32,41 @@ public class RedisService {
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
             new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
 
+    static final int DEFAULT_MAX_LOCAL_KEYS = 20_000;
+
     private final boolean configured;
     private final StringRedisTemplate template;
+    private final LocalKeyValueStore local;
     private volatile boolean connected = false;
     private volatile boolean disabled = false;
 
     @Autowired
-    public RedisService(AppProperties props, StringRedisTemplate template) {
-        this(props.redis() != null && props.redis().enabled(), template);
+    public RedisService(
+            AppProperties props,
+            StringRedisTemplate template,
+            @Value("${app.security.local-store.max-keys:" + DEFAULT_MAX_LOCAL_KEYS + "}") int maxLocalKeys) {
+        this(props.redis() != null && props.redis().enabled(), template, new LocalKeyValueStore(maxLocalKeys));
+    }
+
+    /** Memory-only instance (tests, tools): no Redis, bounded store, optional clock for TTL tests. */
+    public static RedisService inMemory(int maxKeys) {
+        return new RedisService(false, null, new LocalKeyValueStore(maxKeys));
+    }
+
+    public static RedisService inMemory(int maxKeys, java.util.function.LongSupplier nanoClock) {
+        return new RedisService(false, null, new LocalKeyValueStore(maxKeys, nanoClock));
     }
 
     RedisService(boolean configured, StringRedisTemplate template) {
+        this(configured, template, new LocalKeyValueStore(DEFAULT_MAX_LOCAL_KEYS));
+    }
+
+    RedisService(boolean configured, StringRedisTemplate template, LocalKeyValueStore local) {
         this.configured = configured;
         this.template = template;
+        this.local = local;
         if (!configured) {
-            log.warn("REDIS_HOST 미설정 — RedisService 비활성화");
+            log.warn("REDIS_HOST 미설정 — 상한 있는 인메모리 저장소 사용 (단일 인스턴스, 재시작 시 초기화)");
         }
     }
 
@@ -60,7 +87,7 @@ public class RedisService {
                 connected = true;
                 return true;
             } catch (RuntimeException e) {
-                log.error("Redis 연결 실패, 비활성화: {}", e.getMessage());
+                log.error("Redis 연결 실패, 인메모리 저장소로 대체: {}", e.getMessage());
                 disabled = true;
                 return false;
             }
@@ -68,71 +95,79 @@ public class RedisService {
     }
 
     public Optional<String> get(String key) {
-        if (!isEnabled()) return Optional.empty();
+        if (!isEnabled()) return Optional.ofNullable(local.get(key));
         try {
             return Optional.ofNullable(template.opsForValue().get(key));
         } catch (DataAccessException e) {
-            return failed("get", e, Optional.empty());
+            failed("get", e);
+            return Optional.ofNullable(local.get(key));
         }
     }
 
     public void set(String key, String value) {
-        if (!isEnabled()) return;
-        try {
-            template.opsForValue().set(key, value);
-        } catch (DataAccessException e) {
-            failed("set", e, null);
-        }
+        set(key, value, null);
     }
 
+    /** A null TTL means "no expiry" in Redis; the in-memory fallback caps it at 24h. */
     public void set(String key, String value, Duration ttl) {
-        if (!isEnabled()) return;
+        if (!isEnabled()) {
+            local.set(key, value, ttl);
+            return;
+        }
         try {
-            template.opsForValue().set(key, value, ttl);
+            if (ttl == null) template.opsForValue().set(key, value);
+            else template.opsForValue().set(key, value, ttl);
         } catch (DataAccessException e) {
-            failed("set", e, null);
+            failed("set", e);
+            local.set(key, value, ttl);
         }
     }
 
-    /** SET key value NX EX ttl. False when the key already exists (or Redis is unavailable). */
+    /** SET key value NX EX ttl. False when the key already exists. */
     public boolean setIfAbsent(String key, String value, Duration ttl) {
-        if (!isEnabled()) return false;
+        if (!isEnabled()) return local.setIfAbsent(key, value, ttl);
         try {
             return Boolean.TRUE.equals(template.opsForValue().setIfAbsent(key, value, ttl));
         } catch (DataAccessException e) {
-            return failed("setIfAbsent", e, false);
+            failed("setIfAbsent", e);
+            return local.setIfAbsent(key, value, ttl);
         }
     }
 
-    /** INCR; 0 when Redis is unavailable (same as NestJS). */
+    /** INCR; a counter created here (no TTL given) lives at most 24h in the in-memory fallback. */
     public long incr(String key) {
-        if (!isEnabled()) return 0;
-        try {
-            Long v = template.opsForValue().increment(key);
-            return v == null ? 0 : v;
-        } catch (DataAccessException e) {
-            return failed("incr", e, 0L);
-        }
+        return incr(key, LocalKeyValueStore.MAX_TTL, false);
     }
 
     /** INCR and, when the counter was just created (value 1), EXPIRE it (NestJS incr(key, ttlSeconds)). */
     public long incr(String key, Duration ttl) {
-        long v = incr(key);
-        if (v == 1) {
-            expire(key, ttl);
-        }
-        return v;
+        return incr(key, ttl, true);
     }
 
-    /** NestJS incr(key, ttlSeconds): INCR, EXPIRE only when the result is 1. 0 when disabled. */
+    /** NestJS incr(key, ttlSeconds): INCR, EXPIRE only when the result is 1. */
     public long incr(String key, long ttlSeconds) {
         return incr(key, Duration.ofSeconds(ttlSeconds));
     }
 
-    /** INCR then EXPIRE on every call (sliding TTL, used by alias-learning). 0 when disabled. */
+    private long incr(String key, Duration ttl, boolean expireOnCreate) {
+        if (!isEnabled()) return local.incr(key, ttl);
+        try {
+            Long v = template.opsForValue().increment(key);
+            long n = v == null ? 0 : v;
+            if (n == 1 && expireOnCreate) {
+                template.expire(key, ttl);
+            }
+            return n;
+        } catch (DataAccessException e) {
+            failed("incr", e);
+            return local.incr(key, ttl);
+        }
+    }
+
+    /** INCR then EXPIRE on every call (sliding TTL, used by alias-learning). */
     public long incrAndExpire(String key, Duration ttl) {
-        long v = incr(key);
-        if (isEnabled() && v > 0) {
+        long v = incr(key, ttl, false);
+        if (v > 0) {
             expire(key, ttl);
         }
         return v;
@@ -153,55 +188,57 @@ public class RedisService {
     public void setJson(String key, Object value, Duration ttl) {
         try {
             String s = JSON.writeValueAsString(value);
-            if (ttl == null) set(key, s);
-            else set(key, s, ttl);
+            set(key, s, ttl);
         } catch (Exception e) {
             log.warn("Redis JSON 직렬화 실패 ({}): {}", key, e.getMessage());
         }
     }
 
     public boolean expire(String key, Duration ttl) {
-        if (!isEnabled()) return false;
+        if (!isEnabled()) return local.expire(key, ttl);
         try {
             return Boolean.TRUE.equals(template.expire(key, ttl));
         } catch (DataAccessException e) {
-            return failed("expire", e, false);
+            failed("expire", e);
+            return local.expire(key, ttl);
         }
     }
 
     public boolean delete(String key) {
-        if (!isEnabled()) return false;
+        if (!isEnabled()) return local.delete(key);
         try {
             return Boolean.TRUE.equals(template.delete(key));
         } catch (DataAccessException e) {
-            return failed("delete", e, false);
+            failed("delete", e);
+            return local.delete(key);
         }
     }
 
-    /** Remaining TTL in seconds; -2 when Redis is unavailable or the key does not exist, -1 when no expiry. */
+    /** Remaining TTL in seconds; -2 when the key does not exist, -1 when no expiry (Redis only). */
     public long ttl(String key) {
-        if (!isEnabled()) return -2;
+        if (!isEnabled()) return local.ttl(key);
         try {
             Long v = template.getExpire(key);
             return v == null ? -2 : v;
         } catch (DataAccessException e) {
-            return failed("ttl", e, -2L);
+            failed("ttl", e);
+            return local.ttl(key);
         }
     }
 
     /** KEYS pattern (kept as in NestJS; alias-learning relies on it). */
     public Set<String> keys(String pattern) {
-        if (!isEnabled()) return Set.of();
+        if (!isEnabled()) return local.keys(pattern);
         try {
             Set<String> found = template.keys(pattern);
             return found == null ? Set.of() : found;
         } catch (DataAccessException e) {
-            return failed("keys", e, Set.of());
+            failed("keys", e);
+            return local.keys(pattern);
         }
     }
 
-    private static <T> T failed(String op, DataAccessException e, T fallback) {
-        log.error("Redis 오류 ({}): {}", op, e.getMessage());
-        return fallback;
+    private static void failed(String op, DataAccessException e) {
+        log.error("Redis 오류 ({}), 인메모리로 처리: {}", op, e.getMessage());
     }
 }
