@@ -1,13 +1,22 @@
 package us.dateplanner.payment;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,8 +47,15 @@ public class PaymentService {
 
     static final int DEFAULT_MONTHLY_AMOUNT = 3900;
     static final String PLAN_CODE = "couple_monthly";
+    private static final ObjectMapper WEBHOOK_MAPPER = new ObjectMapper();
     private static final Duration GRACE_PERIOD = Duration.ofDays(3);
     private static final Duration SUBSCRIPTION_WINDOW = Duration.ofDays(30);
+    private static final Duration READY_REUSE_WINDOW = Duration.ofHours(1);
+    private static final Duration READY_CAP_WINDOW = Duration.ofHours(24);
+    static final int MAX_READY_PER_DAY = 10;
+    private static final Duration WEBHOOK_MAX_SKEW = Duration.ofMinutes(5);
+    static final String SIGNATURE_HEADER = "tosspayments-webhook-signature";
+    static final String TRANSMISSION_TIME_HEADER = "tosspayments-webhook-transmission-time";
 
     private final PaymentRepository payments;
     private final SubscriptionRepository subscriptions;
@@ -101,12 +117,12 @@ public class PaymentService {
         return key == null ? "" : key.trim();
     }
 
-    /** NODE_ENV=production in NestJS; a Spring "prod"/"production" profile is also treated as production. */
-    private boolean isProduction() {
-        if ("production".equals(env.getProperty("NODE_ENV"))) {
-            return true;
-        }
-        return List.of(env.getActiveProfiles()).stream().anyMatch(p -> p.equals("prod") || p.equals("production"));
+    /**
+     * The fake "Toss approved" path is opt-in: only an explicit dev/test Spring profile enables it. With no profile
+     * (the default, and what production runs) a missing TOSS_SECRET_KEY is an error, never a free approval.
+     */
+    private boolean isMockAllowed() {
+        return List.of(env.getActiveProfiles()).stream().anyMatch(p -> p.equals("dev") || p.equals("test"));
     }
 
     /** Millisecond precision like JS Date, so values match what TIMESTAMP(3) columns store. */
@@ -172,16 +188,18 @@ public class PaymentService {
         if (safeId.isEmpty()) {
             safeId = "user";
         }
-        return "sub_" + safeId + "_" + clock.millis();
+        // Unguessable: the random UUID part (122 bits) replaces the old millisecond timestamp. Prefix and length
+        // (4 + 12 + 1 + 32 = 49 <= Toss's 64) keep the old "sub_<userId>_<suffix>" shape.
+        return "sub_" + safeId + "_" + UUID.randomUUID().toString().replace("-", "");
     }
 
     private Map<String, Object> confirmWithToss(ConfirmPaymentRequest dto) {
         String secret = tossSecretKey();
         if (secret.isEmpty()) {
-            if (isProduction()) {
+            if (!isMockAllowed()) {
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "TOSS_SECRET_KEY가 설정되지 않았습니다.");
             }
-            // Non-production without a key: pretend Toss approved (same dev behaviour as NestJS).
+            // dev/test profile without a key: pretend Toss approved.
             Map<String, Object> mock = new LinkedHashMap<>();
             mock.put("paymentKey", dto.paymentKey());
             mock.put("orderId", dto.orderId());
@@ -202,12 +220,30 @@ public class PaymentService {
 
     public PreparePaymentResponse prepare(String userId) {
         Subscription subscription = ensureSubscription(userId);
+        int amount = monthlyAmount();
+
+        // Reuse a recent READY row instead of piling up a new one per call (same orderId, same amount).
+        Instant now = now();
+        Payment reusable = payments.findFirstByUserIdAndStatusAndAmountAndCreatedAtAfterOrderByCreatedAtDesc(
+                userId, "READY", amount, now.minus(READY_REUSE_WINDOW)).orElse(null);
+        if (reusable != null) {
+            SubscriptionStatusResponse status = toStatusResponse(subscription);
+            return new PreparePaymentResponse(
+                    status.subscription(), status.hasAccess(), status.monthlyAmount(),
+                    reusable.getOrderId(), userId, "DatePlanner 커플 플랜",
+                    new PaymentSummary(reusable.getId(), reusable.getAmount(), reusable.getStatus(), reusable.getMethod()));
+        }
+        if (payments.countByUserIdAndStatusAndCreatedAtAfter(userId, "READY", now.minus(READY_CAP_WINDOW))
+                >= MAX_READY_PER_DAY) {
+            throw ApiException.tooManyRequests("결제 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
+        }
+
         String orderId = createOrderId(userId);
         Payment payment = new Payment();
         payment.setUserId(userId);
         payment.setSubscriptionId(subscription.getId());
         payment.setOrderId(orderId);
-        payment.setAmount(monthlyAmount());
+        payment.setAmount(amount);
         payment.setMethod("TOSSPAY");
         payment.setStatus("READY");
         Payment saved = payments.save(payment);
@@ -318,39 +354,128 @@ public class PaymentService {
     }
 
     /**
-     * KNOWN-DEFECT: no signature verification (TOSS_WEBHOOK_SECRET is never used), so anyone can mark a
-     * payment CANCELED/FAILED by POSTing its orderId. Kept as in NestJS; fix in a separate PR.
+     * Toss webhook entry point (public endpoint). Defense in depth:
+     * 1) if TOSS_WEBHOOK_SECRET is set, the {@code tosspayments-webhook-signature} header (HMAC-SHA256 over
+     *    "{rawBody}:{transmission-time}", base64, one or more "v1:" values) must match and the transmission time
+     *    must be within 5 minutes; otherwise 401;
+     * 2) whatever the body claims, the state is re-read from Toss (GET /v1/payments/orders/{orderId}) and only that
+     *    verified state is applied, see {@link #handleWebhook(Map)}.
      */
-    public WebhookAck handleWebhook(Map<String, Object> body) {
+    public WebhookAck handleWebhook(String rawBody, String signatureHeader, String transmissionTime) {
+        String webhookSecret = env.getProperty("TOSS_WEBHOOK_SECRET");
+        if (webhookSecret != null && !webhookSecret.isBlank()
+                && !verifyWebhookSignature(webhookSecret.trim(), rawBody, signatureHeader, transmissionTime)) {
+            log.warn("Toss webhook rejected: invalid signature or stale transmission time");
+            throw ApiException.unauthorized("웹훅 서명이 올바르지 않습니다.");
+        }
+        if (rawBody == null || rawBody.isBlank()) {
+            return new WebhookAck(true);
+        }
+        Map<String, Object> body;
+        try {
+            body = WEBHOOK_MAPPER.readValue(rawBody, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            return new WebhookAck(true);
+        }
+        return handleWebhook(body);
+    }
+
+    boolean verifyWebhookSignature(String secret, String rawBody, String signatureHeader, String transmissionTime) {
+        if (rawBody == null || signatureHeader == null || transmissionTime == null) {
+            return false;
+        }
+        Instant sent;
+        try {
+            sent = OffsetDateTime.parse(transmissionTime.trim()).toInstant();
+        } catch (RuntimeException e) {
+            return false;
+        }
+        if (Duration.between(sent, clock.instant()).abs().compareTo(WEBHOOK_MAX_SKEW) > 0) {
+            return false;
+        }
+        byte[] expected;
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            expected = mac.doFinal((rawBody + ":" + transmissionTime.trim()).getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException e) {
+            return false;
+        }
+        boolean match = false;
+        for (String part : signatureHeader.split(",")) {
+            String p = part.trim();
+            if (!p.startsWith("v1:")) {
+                continue;
+            }
+            try {
+                byte[] candidate = Base64.getDecoder().decode(p.substring(3).trim());
+                // no short-circuit: constant-time compare against every candidate
+                match |= MessageDigest.isEqual(expected, candidate);
+            } catch (IllegalArgumentException ignored) {
+                // malformed base64 never matches
+            }
+        }
+        return match;
+    }
+
+    /**
+     * Applies a webhook payload that already passed the signature check (or has none to check). The payload is only
+     * used to find the order: the status comes from Toss's own order lookup, which must agree on orderId, paymentKey
+     * and amount with our row. Unknown orders and rows already CANCELED/FAILED are ignored (idempotent).
+     */
+    WebhookAck handleWebhook(Map<String, Object> body) {
         if (body == null) {
             return new WebhookAck(true);
         }
-        String directOrderId = body.get("orderId") instanceof String s ? s : null;
-        String nestedOrderId = body.get("data") instanceof Map<?, ?> data && data.get("orderId") instanceof String s
-                ? s
-                : null;
-        String orderId = directOrderId != null ? directOrderId : nestedOrderId;
+        Map<?, ?> data = body.get("data") instanceof Map<?, ?> d ? d : Map.of();
+        String orderId = body.get("orderId") instanceof String s ? s : data.get("orderId") instanceof String s ? s : null;
+        String claimedKey = body.get("paymentKey") instanceof String s ? s
+                : data.get("paymentKey") instanceof String s ? s : null;
         if (orderId == null) {
             return new WebhookAck(true);
         }
 
         Payment payment = payments.findByOrderId(orderId).orElse(null);
-        if (payment == null) {
+        if (payment == null || "CANCELED".equals(payment.getStatus()) || "FAILED".equals(payment.getStatus())) {
             return new WebhookAck(true);
         }
 
-        String status = body.get("status") instanceof String s
-                ? s
-                : body.get("eventType") instanceof String e ? e : "";
-        String lower = status.toLowerCase();
-        if (lower.contains("cancel")) {
-            payment.setStatus("CANCELED");
-            payment.setFailReason("Webhook cancel");
-            payments.save(payment);
-        } else if (lower.contains("fail")) {
-            payment.setStatus("FAILED");
-            payment.setFailReason("Webhook failure");
-            payments.save(payment);
+        String secret = tossSecretKey();
+        if (secret.isEmpty()) {
+            log.warn("Toss webhook ignored: TOSS_SECRET_KEY is not set, cannot verify order {}", orderId);
+            return new WebhookAck(true);
+        }
+        Map<String, Object> verified = toss.lookupByOrderId(secret, orderId).orElse(null);
+        if (verified == null || !orderId.equals(verified.get("orderId"))) {
+            return new WebhookAck(true);
+        }
+        Object verifiedKey = verified.get("paymentKey");
+        if ((claimedKey != null && !claimedKey.equals(verifiedKey))
+                || (payment.getPaymentKey() != null && !payment.getPaymentKey().equals(verifiedKey))) {
+            log.warn("Toss webhook ignored: paymentKey mismatch for order {}", orderId);
+            return new WebhookAck(true);
+        }
+        if (!(verified.get("totalAmount") instanceof Number total) || payment.getAmount() == null
+                || total.doubleValue() != payment.getAmount().doubleValue()) {
+            log.warn("Toss webhook ignored: amount mismatch for order {}", orderId);
+            return new WebhookAck(true);
+        }
+
+        String verifiedStatus = verified.get("status") instanceof String s ? s : "";
+        switch (verifiedStatus) {
+            case "CANCELED", "PARTIAL_CANCELED" -> {
+                payment.setStatus("CANCELED");
+                payment.setFailReason("Webhook cancel");
+                payments.save(payment);
+            }
+            case "ABORTED", "EXPIRED" -> {
+                payment.setStatus("FAILED");
+                payment.setFailReason("Webhook failure");
+                payments.save(payment);
+            }
+            default -> {
+                // DONE / IN_PROGRESS / ...: confirm() owns the success path, nothing to change here
+            }
         }
         return new WebhookAck(true);
     }

@@ -31,6 +31,7 @@ import us.dateplanner.repository.UserRepository;
  */
 @SpringBootTest(properties = {"app.jwt.secret=test-secret-test-secret-test-secret-123456"})
 @EnabledIf("dbAvailable")
+@org.springframework.test.context.ActiveProfiles("test") // explicit profile: enables the keyless Toss mock
 class BillingPersistenceIT {
 
     private static final String EXTERNAL_URL = System.getenv("TEST_DATABASE_URL");
@@ -71,6 +72,9 @@ class BillingPersistenceIT {
         PreparePaymentResponse prepared = paymentService.prepare(userId);
         assertThat(prepared.subscription().status()).isEqualTo("inactive");
         assertThat(prepared.orderId()).startsWith("sub_");
+        // a second prepare reuses the open READY row instead of creating another one
+        assertThat(paymentService.prepare(userId).orderId()).isEqualTo(prepared.orderId());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM \"Payment\" WHERE \"userId\" = ?", Long.class, userId)).isEqualTo(1L);
 
         SubscriptionStatusResponse confirmed = paymentService.confirm(userId,
                 new ConfirmPaymentRequest("pk_it", prepared.orderId(), 3900.0));
@@ -90,10 +94,10 @@ class BillingPersistenceIT {
                 new ConfirmPaymentRequest("pk_it", prepared.orderId(), 3900.0));
         assertThat(again.subscription().currentPeriodEnd()).isEqualTo(confirmed.subscription().currentPeriodEnd());
 
-        // webhook cancel flips only the payment
+        // a forged cancel webhook cannot be verified against Toss (no TOSS_SECRET_KEY here), so nothing changes
         paymentService.handleWebhook(Map.of("orderId", prepared.orderId(), "status", "CANCELED"));
         assertThat(jdbc.queryForObject("SELECT \"status\" FROM \"Payment\" WHERE \"orderId\" = ?", String.class,
-                prepared.orderId())).isEqualTo("CANCELED");
+                prepared.orderId())).isEqualTo("DONE");
         assertThat(paymentService.getStatus(userId).subscription().status()).isEqualTo("active");
 
         paymentService.cancelByUser(userId);

@@ -1,6 +1,7 @@
 package us.dateplanner.admin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -19,10 +20,12 @@ import us.dateplanner.security.AuthenticatedUser;
 @RestControllerAdvice(assignableTypes = AdminController.class)
 public class AdminDemoResponseAdvice implements ResponseBodyAdvice<Object> {
 
-    private final DemoMasker masker;
+    // ObjectProvider: @WebMvcTest slices of unrelated controllers also load every @ControllerAdvice but not DemoMasker.
+    // In the real application DemoMasker is always a bean; if it were missing a demo response fails instead of leaking.
+    private final ObjectProvider<DemoMasker> masker;
     private final ObjectMapper mapper;
 
-    public AdminDemoResponseAdvice(DemoMasker masker, ObjectMapper mapper) {
+    public AdminDemoResponseAdvice(ObjectProvider<DemoMasker> masker, ObjectMapper mapper) {
         this.masker = masker;
         this.mapper = mapper;
     }
@@ -41,7 +44,7 @@ public class AdminDemoResponseAdvice implements ResponseBodyAdvice<Object> {
         }
         String path = request.getURI().getPath();
         boolean thirdPartyIds = path.endsWith("/ops/sentry") || path.endsWith("/ops/ga4") || path.endsWith("/ops/cost");
-        return masker.mask(mapper.convertValue(body, Object.class), !thirdPartyIds);
+        return masker.getObject().mask(mapper.convertValue(body, Object.class), !thirdPartyIds);
     }
 
     static boolean isPublicDemo() {
