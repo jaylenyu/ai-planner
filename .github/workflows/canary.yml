@@ -1,71 +1,87 @@
-name: Deploy Canary
+name: Deploy Canary (manual)
 
-# canary 브랜치 push 시 canary 이미지(:canary, :canary-<sha>)를 빌드/푸시만 한다.
-# test 스택(test.date-planner.us)은 자동 배포하지 않는다: 서버가 t3.micro(RAM 916MB)라 prod Spring(약 250MB)과
-# test Spring + test 프론트를 동시에 켤 수 없다. test 가 필요하면 'Deploy to Test (manual)'(deploy-test.yml)을 수동 실행한다.
-
+# 수동 실행 전용(workflow_dispatch). canary 브랜치 push 로 자동 실행하지 않는다.
+# 이유: canary 는 보호 규칙이 없는 브랜치라 push 만으로 시크릿이 주입된 빌드가 돌고 :canary 이미지가 GHCR 에 올라가면 안 된다.
+#       또 test 스택은 t3.micro(RAM 916MB) 메모리 때문에 prod 와 동시에 켤 수 없다(deploy-test.yml, 수동).
+# 동작: :canary, :canary-<sha> 이미지를 빌드/푸시만 한다. test 스택 기동은 deploy-test.yml 이 담당한다.
+# 시크릿: prod 시크릿을 재사용하지 않는다. test 전용 TEST_* 시크릿만 사용한다(없으면 해당 기능은 빈 값=꺼짐; prod 값으로 폴백하지 않음).
+#         SENTRY_AUTH_TOKEN(소스맵 업로드)은 canary 빌드에 전달하지 않는다.
 on:
-  push:
-    branches: [canary]
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - 'infra/docker-compose.ai-planner.test.yml'
-      - '.github/workflows/canary.yml'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: '정확히 DEPLOY-CANARY 입력 (canary 브랜치에서만 실행됨)'
+        type: string
+        default: ''
+      backend:
+        description: '백엔드 :canary 이미지 빌드'
+        type: boolean
+        default: true
+      frontend:
+        description: '프론트 :canary 이미지 빌드'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
 
 env:
   REGISTRY: ghcr.io
   IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/ai-planner-backend
   IMAGE_FRONTEND: ghcr.io/${{ github.repository_owner }}/ai-planner-frontend
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  # 공개 admin 로그인은 저장소 변수가 정확히 'true' 일 때만 켠다(기본 꺼짐). deploy.yml 과 같은 변수.
+  ADMIN_PUBLIC_LOGIN_ENABLED: ${{ vars.ADMIN_PUBLIC_LOGIN_ENABLED == 'true' && 'true' || 'false' }}
 
 concurrency:
   group: deploy-canary-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Detect Changed Paths
+  guard:
+    name: Validate confirm and ref
     runs-on: ubuntu-latest
-    outputs:
-      frontend_changed: ${{ steps.filter.outputs.frontend }}
-      backend_changed: ${{ steps.filter.outputs.backend }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            frontend:
-              - 'frontend/**'
-            backend:
-              - 'backend/**'
+      - name: Validate inputs
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "DEPLOY-CANARY" ]; then
+            echo "::error::confirm 이 정확히 DEPLOY-CANARY 여야 합니다. 실행하지 않고 중단합니다."
+            exit 1
+          fi
+          if [ "$REF" != "refs/heads/canary" ]; then
+            echo "::error::canary 브랜치에서만 실행할 수 있습니다 (현재 ref: $REF)."
+            exit 1
+          fi
 
   build-backend:
     name: Build & Push Canary Backend Image
     runs-on: ubuntu-latest
-    needs: [changes]
-    if: needs.changes.outputs.backend_changed == 'true'
+    needs: [guard]
+    if: inputs.backend
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build and push canary backend image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
         with:
           context: .
           file: backend/Dockerfile
@@ -77,46 +93,41 @@ jobs:
   build-frontend:
     name: Build & Push Canary Frontend Image
     runs-on: ubuntu-latest
-    needs: [changes]
-    if: needs.changes.outputs.frontend_changed == 'true'
+    needs: [guard]
+    if: inputs.frontend
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          persist-credentials: false
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build and push canary frontend image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
         with:
           context: ./frontend
           push: true
           tags: ${{ env.IMAGE_FRONTEND }}:canary,${{ env.IMAGE_FRONTEND }}:canary-${{ github.sha }}
           build-args: |
             NEXT_PUBLIC_API_URL=https://test.date-planner.us/api
-            NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=${{ secrets.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID }}
-            NEXT_PUBLIC_TOSS_CLIENT_KEY=${{ secrets.NEXT_PUBLIC_TOSS_CLIENT_KEY }}
-            NEXT_PUBLIC_SENTRY_DSN=${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
-            NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
-            NEXT_PUBLIC_ADMIN_PUBLIC_LOGIN_ENABLED=true
-            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
-            SENTRY_ORG=${{ secrets.SENTRY_ORG }}
-            SENTRY_PROJECT=${{ secrets.SENTRY_PROJECT }}
+            NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=${{ secrets.TEST_NEXT_PUBLIC_NAVER_MAP_CLIENT_ID }}
+            NEXT_PUBLIC_TOSS_CLIENT_KEY=${{ secrets.TEST_NEXT_PUBLIC_TOSS_CLIENT_KEY }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ secrets.TEST_NEXT_PUBLIC_SENTRY_DSN }}
+            NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ secrets.TEST_NEXT_PUBLIC_GA_MEASUREMENT_ID }}
+            NEXT_PUBLIC_ADMIN_PUBLIC_LOGIN_ENABLED=${{ env.ADMIN_PUBLIC_LOGIN_ENABLED }}
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.TEST_NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.TEST_NEXT_PUBLIC_SITE_URL || 'https://test.date-planner.us' }}
+            REQUIRE_PUBLIC_ENV=0
           cache-from: type=gha,scope=frontend-canary
           cache-to: type=gha,scope=frontend-canary,mode=max

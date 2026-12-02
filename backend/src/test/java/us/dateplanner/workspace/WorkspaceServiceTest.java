@@ -109,6 +109,30 @@ class WorkspaceServiceTest {
     }
 
     @Test
+    void 초대는_사용자_또는_워크스페이스별_일일_한도를_넘으면_429이고_메일을_보내지_않는다() {
+        when(subscriptionAccess.hasAccess(anyString())).thenReturn(true);
+        WorkspaceMember owner = member("m1", "owner-1", "owner", "o@x.com");
+        owner.setWorkspace(workspace());
+        when(members.findByUserIdAndWorkspaceId("owner-1", "ws-1")).thenReturn(Optional.of(owner));
+        when(members.findByWorkspaceIdOrderByJoinedAtAsc("ws-1")).thenReturn(List.of(owner));
+        var dto = new us.dateplanner.workspace.dto.InviteWorkspaceRequest("guest@example.com");
+
+        when(invites.countByInviterIdAndCreatedAtAfter(org.mockito.ArgumentMatchers.eq("owner-1"), any()))
+                .thenReturn((long) WorkspaceService.MAX_INVITES_PER_DAY);
+        assertThatThrownBy(() -> service.invite("owner-1", "ws-1", dto))
+                .satisfies(t -> assertStatus(t, HttpStatus.TOO_MANY_REQUESTS));
+
+        when(invites.countByInviterIdAndCreatedAtAfter(org.mockito.ArgumentMatchers.eq("owner-1"), any())).thenReturn(0L);
+        when(invites.countByWorkspaceIdAndCreatedAtAfter(org.mockito.ArgumentMatchers.eq("ws-1"), any()))
+                .thenReturn((long) WorkspaceService.MAX_INVITES_PER_DAY);
+        assertThatThrownBy(() -> service.invite("owner-1", "ws-1", dto))
+                .satisfies(t -> assertStatus(t, HttpStatus.TOO_MANY_REQUESTS));
+
+        verify(invites, org.mockito.Mockito.never()).saveAndFlush(any());
+        org.mockito.Mockito.verifyNoInteractions(mailer);
+    }
+
+    @Test
     void join은_유효한_초대면_멤버를_추가한다() {
         WorkspaceInvite invite = pendingInvite();
         when(subscriptionAccess.hasAccess("owner-1")).thenReturn(true);

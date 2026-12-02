@@ -27,8 +27,11 @@ function CallbackHandler() {
     exchanged.current = true;
 
     const code = searchParams.get('code');
+    // 1회용 코드를 읽은 직후 주소창/히스토리에서 제거한다(뒤로가기·새로고침·Referer·분석 도구로 유출 방지).
+    if (code) window.history.replaceState(null, '', window.location.pathname);
     if (!code) {
-      router.replace('/login?error=oauth_failed');
+      // 새로고침 등으로 코드가 이미 지워졌다면, 교환이 끝나 로그인된 상태일 때 오류 없이 이어간다.
+      router.replace(useAuthStore.getState().accessToken ? '/plan' : '/login?error=oauth_failed');
       return;
     }
 

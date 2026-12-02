@@ -1,3 +1,5 @@
+import "server-only";
+
 const rawApiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 const normalizedApiUrl = rawApiUrl.replace(/\/+$/, "");
 

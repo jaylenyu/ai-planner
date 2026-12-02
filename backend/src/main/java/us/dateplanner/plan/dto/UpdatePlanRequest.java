@@ -1,5 +1,6 @@
 package us.dateplanner.plan.dto;
 
+import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.NotNull;
 
@@ -7,10 +8,13 @@ import jakarta.validation.constraints.NotNull;
 public class UpdatePlanRequest {
 
     @NotNull(message = "updatedAt must be a string")
+    @Size(max = 64, message = "updatedAt must be shorter than or equal to 64 characters")
     private String updatedAt;
 
+    @Size(max = 2000, message = "summary must be shorter than or equal to 2000 characters")
     private String summary;
     private boolean summaryPresent;
+    @Size(max = 64, message = "categoryId must be shorter than or equal to 64 characters")
     private String categoryId;
     private boolean categoryIdPresent;
 

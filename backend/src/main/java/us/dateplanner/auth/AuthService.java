@@ -159,13 +159,20 @@ public class AuthService {
         claims.put("adminReadOnly", adminReadOnly);
         if (email != null && !email.isEmpty()) claims.put("email", email);
 
-        String accessToken = jwt.issueAccessToken(claims, userId);
+        // Public demo (read-only admin) sessions are short-lived: access and refresh both expire after 10 minutes.
+        Duration demoTtl = Duration.ofMinutes(10);
+        if (adminReadOnly) {
+            claims.put("publicDemo", true);
+        }
+        String accessToken = adminReadOnly
+                ? jwt.issueAccessToken(claims, userId, demoTtl) // typ=access so the JWT filter accepts it
+                : jwt.issueAccessToken(claims, userId);
         String rawRefresh = randomHex(40);
 
         RefreshToken rt = new RefreshToken();
         rt.setToken(hashToken(rawRefresh));
         rt.setUserId(userId);
-        rt.setExpiresAt(Instant.now().plus(Duration.ofDays(30)));
+        rt.setExpiresAt(Instant.now().plus(adminReadOnly ? demoTtl : Duration.ofDays(30)));
         refreshTokens.save(rt);
 
         return new TokenPair(accessToken, rawRefresh);

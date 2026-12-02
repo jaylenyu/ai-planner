@@ -22,10 +22,11 @@ public class SentryEventSanitizer implements SentryOptions.BeforeSendCallback {
     // Same literal list as the NestJS util; keys are compared lower-cased, so the camelCase entries never match (parity).
     private static final Set<String> SENSITIVE_FIELD_NAMES = Set.of(
             "authorization", "cookie", "set-cookie", "x-api-key", "password", "token", "access_token", "accesstoken",
-            "refresh_token", "refreshtoken", "accessToken", "refreshToken", "code");
+            "refresh_token", "refreshtoken", "accessToken", "refreshToken", "code",
+            "newpassword", "currentpassword", "verifytoken", "paymentkey", "captchatoken");
 
     private static final Pattern SENSITIVE_QUERY_PARAM = Pattern.compile(
-            "([?&](?:token|code|password|access_token|refresh_token|accessToken|refreshToken)=)([^&#\\s]+)",
+            "([?&](?:token|code|password|access_token|refresh_token|accessToken|refreshToken|verifyToken|paymentKey|captchaToken)=)([^&#\\s]+)",
             Pattern.CASE_INSENSITIVE);
 
     @Override

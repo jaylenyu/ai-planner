@@ -82,6 +82,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/budget/usage").hasRole("ADMIN")
                         .anyRequest().authenticated());
         // Abuse limits on the public auth routes; absent in MVC slices that do not load the beans.
         RateLimiter limiter = rateLimiter.getIfAvailable();

@@ -248,6 +248,15 @@ class AuthControllerTest {
     }
 
     @Test
+    void publicDemoAccessTokenPassesTheJwtFilter() throws Exception {
+        when(authService.getMe("u1")).thenReturn(Map.of("id", "u1"));
+        String demo = jwt.issueAccessToken(Map.of("role", "ADMIN", "adminReadOnly", true, "publicDemo", true), "u1",
+                java.time.Duration.ofMinutes(10));
+        org.assertj.core.api.Assertions.assertThat(jwt.parse(demo).orElseThrow().get("typ")).isEqualTo("access");
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + demo)).andExpect(status().isOk());
+    }
+
+    @Test
     void authenticatedPatchAndPostEndpointsAre200() throws Exception {
         when(authService.changePassword(eq("u1"), any())).thenReturn(PAIR);
         when(authService.updateEmail(eq("u1"), any())).thenReturn(PAIR);

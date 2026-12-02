@@ -106,7 +106,14 @@ export default async function RootLayout({
                 window.dataLayer = window.dataLayer || [];
                 function gtag(){dataLayer.push(arguments);}
                 gtag('js', new Date());
-                gtag('config', '${gaMeasurementId}');
+                // OAuth 콜백의 code/token 등 민감 쿼리가 GA 로 가지 않게 page_location 에서 제거한다.
+                (function () {
+                  var u = new URL(window.location.href);
+                  ['code', 'token', 'access_token', 'refresh_token', 'paymentKey'].forEach(function (k) {
+                    u.searchParams.delete(k);
+                  });
+                  gtag('config', '${gaMeasurementId}', { page_location: u.toString() });
+                })();
               `}
             </Script>
           </>

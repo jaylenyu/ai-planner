@@ -43,9 +43,14 @@ public class JwtService {
 
     /** Claims: sub, nickname, role, adminReadOnly (+ email when present), like AuthService.generateTokenPair. */
     public String issueAccessToken(Map<String, Object> claims, String userId) {
+        return issueAccessToken(claims, userId, expiresIn);
+    }
+
+    /** Access token (typ=access) with a custom lifetime, e.g. the 10-minute public demo session. */
+    public String issueAccessToken(Map<String, Object> claims, String userId, Duration ttl) {
         Map<String, Object> withType = new java.util.LinkedHashMap<>(claims);
         withType.put(TYP_CLAIM, TYP_ACCESS);
-        return issueToken(withType, userId, expiresIn);
+        return issueToken(withType, userId, ttl);
     }
 
     /** Same signing key, custom lifetime (e.g. the 5-minute password_setup verify token). */

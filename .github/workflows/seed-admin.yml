@@ -1,0 +1,141 @@
+name: Seed Admin Accounts (manual, one-time)
+
+# 관리자 계정 seed 전용 수동 워크플로. deploy.yml 은 SEED_ADMIN_* 를 더 이상 서버 .env 로 동기화하지 않는다.
+# 백엔드(AdminSeedRunner)는 기동 시 SEED_ADMIN_EMAIL/PASSWORD + SEED_PUBLIC_ADMIN_EMAIL/PASSWORD 4개가 모두 있을 때만 동작하고,
+# 이미 있는 계정은 건드리지 않는다. 그래서 이 워크플로는 최초 1회(또는 계정을 새로 만들어야 할 때)만 실행한다.
+# 흐름: SEED_* 를 서버 .env 에 기록 -> 백엔드를 현재 이미지 그대로 재생성(seed 실행) -> healthy 대기 -> 서버 .env 에서 SEED_* 제거.
+#       (공개 admin 로그인이 켜져 있으면 BFF 라우트가 필요로 하므로 SEED_PUBLIC_ADMIN_* 는 남긴다.)
+# 비밀번호는 docker exec -e 나 프로세스 인자로 넘기지 않는다(환경변수 -> .env 파일 -> env_file 로만 전달).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: '정확히 SEED-ADMIN 입력'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  ADMIN_PUBLIC_LOGIN_ENABLED: ${{ vars.ADMIN_PUBLIC_LOGIN_ENABLED == 'true' && 'true' || 'false' }}
+
+# deploy.yml 과 같은 서버/컨테이너를 만지므로 동시에 돌지 않게 한다
+concurrency:
+  group: deploy-production-refs/heads/main
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: Seed admin accounts
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Validate inputs and secrets
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          SEED_ADMIN_EMAIL: ${{ secrets.SEED_ADMIN_EMAIL }}
+          SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
+          SEED_PUBLIC_ADMIN_EMAIL: ${{ secrets.SEED_PUBLIC_ADMIN_EMAIL }}
+          SEED_PUBLIC_ADMIN_PASSWORD: ${{ secrets.SEED_PUBLIC_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "SEED-ADMIN" ]; then
+            echo "::error::confirm 이 정확히 SEED-ADMIN 여야 합니다. 실행하지 않고 중단합니다."
+            exit 1
+          fi
+          for name in SEED_ADMIN_EMAIL SEED_ADMIN_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::시크릿 $name 이 비어 있습니다."
+              exit 1
+            fi
+          done
+          # AdminSeedRunner 는 4개가 모두 있어야 동작한다. 공개 계정은 변수가 true 일 때만 처리한다.
+          if [ "$ADMIN_PUBLIC_LOGIN_ENABLED" != "true" ]; then
+            echo "::error::AdminSeedRunner 는 SEED_PUBLIC_ADMIN_* 까지 4개가 모두 있어야 동작합니다. 공개 admin 로그인이 꺼져 있는(vars.ADMIN_PUBLIC_LOGIN_ENABLED != true) 동안에는 seed 하지 않습니다. 백엔드 runner 가 관리자만 seed 하도록 바뀌면 이 검사를 완화하세요."
+            exit 1
+          fi
+          for name in SEED_PUBLIC_ADMIN_EMAIL SEED_PUBLIC_ADMIN_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::시크릿 $name 이 비어 있습니다."
+              exit 1
+            fi
+          done
+
+      - name: Seed via backend restart
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          ADMIN_PUBLIC_LOGIN_ENABLED: ${{ env.ADMIN_PUBLIC_LOGIN_ENABLED }}
+          SEED_ADMIN_EMAIL: ${{ secrets.SEED_ADMIN_EMAIL }}
+          SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
+          SEED_PUBLIC_ADMIN_EMAIL: ${{ secrets.SEED_PUBLIC_ADMIN_EMAIL }}
+          SEED_PUBLIC_ADMIN_PASSWORD: ${{ secrets.SEED_PUBLIC_ADMIN_PASSWORD }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
+          port: 22
+          timeout: 60s
+          command_timeout: 8m
+          envs: ADMIN_PUBLIC_LOGIN_ENABLED,SEED_ADMIN_EMAIL,SEED_ADMIN_PASSWORD,SEED_PUBLIC_ADMIN_EMAIL,SEED_PUBLIC_ADMIN_PASSWORD
+          script: |
+            set -euo pipefail
+            umask 077
+            STACK_DIR=/srv/apps/ai-planner
+            ENV_FILE=$STACK_DIR/.env
+            BACKEND=ai-planner-backend
+
+            upsert_env() {
+              local key="$1" value="$2" tmp="${ENV_FILE}.tmp"
+              touch "$ENV_FILE"
+              UPSERT_KEY="$key" UPSERT_VALUE="$value" awk -F= '
+                BEGIN { found = 0; key = ENVIRON["UPSERT_KEY"]; value = ENVIRON["UPSERT_VALUE"] }
+                $1 == key { print key "=" value; found = 1; next }
+                { print }
+                END { if (!found) print key "=" value }
+              ' "$ENV_FILE" > "$tmp"
+              mv "$tmp" "$ENV_FILE"
+            }
+
+            remove_env() {
+              local key="$1" tmp="${ENV_FILE}.tmp"
+              touch "$ENV_FILE"
+              grep -v "^${key}=" "$ENV_FILE" > "$tmp" || true
+              mv "$tmp" "$ENV_FILE"
+            }
+
+            # 재생성 시 현재 실행 중인 이미지를 그대로 쓴다(:latest 로 바뀌지 않게)
+            BACKEND_IMAGE=$(docker inspect --format '{{.Config.Image}}' "$BACKEND")
+            export BACKEND_IMAGE
+
+            upsert_env SEED_ADMIN_EMAIL "$SEED_ADMIN_EMAIL"
+            upsert_env SEED_ADMIN_PASSWORD "$SEED_ADMIN_PASSWORD"
+            upsert_env SEED_PUBLIC_ADMIN_EMAIL "$SEED_PUBLIC_ADMIN_EMAIL"
+            upsert_env SEED_PUBLIC_ADMIN_PASSWORD "$SEED_PUBLIC_ADMIN_PASSWORD"
+            chmod 600 "$ENV_FILE" || true
+
+            cd "$STACK_DIR"
+            docker compose -f compose.yml --env-file .env up -d --no-build --no-deps --pull never --force-recreate backend
+
+            count=0
+            until [ "$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$BACKEND")" = "healthy" ]; do
+              count=$((count + 1))
+              if [ "$count" -ge 60 ]; then
+                echo "FAIL: $BACKEND did not become healthy"
+                docker logs --tail 80 "$BACKEND" 2>&1 || true
+                exit 1
+              fi
+              sleep 3
+            done
+            docker logs --tail 200 "$BACKEND" 2>&1 | grep -E 'Seeded ' || echo "[seed] 새로 만들어진 계정 없음(이미 존재)"
+
+            # 평문 자격증명이 서버 .env 에 남지 않게 정리한다
+            remove_env SEED_ADMIN_EMAIL
+            remove_env SEED_ADMIN_PASSWORD
+            if [ "${ADMIN_PUBLIC_LOGIN_ENABLED:-false}" != "true" ]; then
+              remove_env SEED_PUBLIC_ADMIN_EMAIL
+              remove_env SEED_PUBLIC_ADMIN_PASSWORD
+            fi
+            echo "[seed] done"
