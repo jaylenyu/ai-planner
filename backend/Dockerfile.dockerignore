@@ -14,3 +14,10 @@ backend/data
 backend/scripts
 backend/memtest
 **/.env*
+# 시크릿/키 파일이 이미지 레이어에 들어가지 않게 한다
+.env*
+**/.env*
+.deploy-secrets
+**/.deploy-secrets
+*.pem
+**/*.pem

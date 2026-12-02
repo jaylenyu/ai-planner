@@ -1,0 +1,48 @@
+{
+  "_comment": "IAM 최소 권한 정책 예시 3종. <ACCOUNT_ID>/<REGION>/<BUCKET> 는 실제 값으로 교체한다. 정적 키 대신 EC2 인스턴스 역할(Role)에 붙이는 것을 권장한다. 적용은 사용자가 AWS 콘솔/CLI 에서 한다.",
+  "backend-runtime (EC2 instance role: CloudWatch Logs 쓰기)": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "WriteAppLogs",
+        "Effect": "Allow",
+        "Action": ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"],
+        "Resource": [
+          "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/ai-planner/backend:*",
+          "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/ai-planner/frontend:*"
+        ]
+      }
+    ]
+  },
+  "admin-readonly (admin 페이지: 로그 조회 + 비용 조회만)": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "ReadAppLogs",
+        "Effect": "Allow",
+        "Action": ["logs:DescribeLogGroups", "logs:DescribeLogStreams", "logs:GetLogEvents", "logs:FilterLogEvents", "logs:StartQuery", "logs:GetQueryResults"],
+        "Resource": [
+          "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/ai-planner/backend:*",
+          "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/ai-planner/frontend:*"
+        ]
+      },
+      {
+        "Sid": "ReadCost",
+        "Effect": "Allow",
+        "Action": ["ce:GetCostAndUsage"],
+        "Resource": "*"
+      }
+    ]
+  },
+  "backup-writer (pg-backup.sh: 업로드 전용, 읽기/삭제 불가)": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "PutBackupsOnly",
+        "Effect": "Allow",
+        "Action": ["s3:PutObject"],
+        "Resource": "arn:aws:s3:::<BUCKET>/ai-planner/*"
+      }
+    ]
+  }
+}

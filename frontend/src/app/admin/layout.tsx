@@ -31,13 +31,18 @@ export default async function AdminLayout({
     redirect('/admin/login?redirect=/admin/board');
   }
 
-  if (pathname.startsWith('/admin/login')) {
+  // 정확 일치만 로그인 페이지(`/admin/login/` 끝 슬래시 허용)
+  if (pathname === '/admin/login' || pathname === '/admin/login/') {
     if (isAdminToken) {
       redirect('/admin/board');
     }
     return <>{children}</>;
   }
 
+  // 주의: 이 검사는 UI 가드일 뿐이다. access 토큰이 만료돼 refresh 쿠키만 있어도 셸을 렌더하는데,
+  // 서버 컴포넌트에서는 회전된 refresh 쿠키를 저장할 수 없어 여기서 세션을 갱신하지 않는다.
+  // 실제 인가는 모든 데이터 호출이 지나는 /api/admin/[...path] 프록시(토큰 갱신·백엔드 검증)가 담당하며,
+  // 유효하지 않은 쿠키면 그쪽에서 401 이 나고 클라이언트가 로그인으로 보낸다.
   if (!isAdminToken && !hasRefresh) {
     redirect(`/admin/login?redirect=${encodeURIComponent(pathname)}`);
   }

@@ -31,7 +31,8 @@ export function proxy(request: NextRequest) {
     !isWorkspaceJoin &&
     PROTECTED_PATHS.some((path) => pathname.startsWith(path));
   const isAuthPage = AUTH_PATHS.some((path) => pathname.startsWith(path));
-  const isAdminLogin = pathname.startsWith("/admin/login");
+  // 정확 일치만 로그인 페이지로 본다(`/admin/login/` 끝 슬래시만 허용, `/admin/login-x` 등은 보호 경로).
+  const isAdminLogin = pathname === "/admin/login" || pathname === "/admin/login/";
   const hasAdminCookie = !!adminToken || !!adminRefreshToken;
 
   if (pathname.startsWith("/admin")) {

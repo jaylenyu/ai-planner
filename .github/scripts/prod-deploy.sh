@@ -9,7 +9,7 @@
 #   free-memory   test 컨테이너 정지로 메모리 확보
 #   replace       현재 이미지 기록 -> 백엔드 교체 -> healthy 대기
 #   verify-env    컨테이너 필수 환경변수 확인
-#   smoke         읽기 전용 스모크 (smoke-plan-generate.sh SMOKE_MODE=readonly)
+#   smoke         읽기 전용 스모크 (smoke-plan-generate.sh SMOKE_MODE=readonly, 토큰 없이 공개/무인증 엔드포인트만)
 #   frontend      프론트 갱신 -> healthy 대기
 #   record        리소스 기록 + 관찰 명령 출력
 #   rollback      직전 이미지(또는 지정 이미지)로 백엔드 복구
@@ -202,7 +202,8 @@ stage_smoke() {
 stage_frontend() {
   : "${FRONTEND_IMAGE:?FRONTEND_IMAGE required}"
   cd "$STACK_DIR"
-  docker compose -f compose.yml --env-file .env up -d --no-build --no-deps --pull never frontend
+  # compose 의 ${FRONTEND_IMAGE} 로 sha 태그(ghcr.io/<owner>/ai-planner-frontend:<sha>)를 고정해 기동한다
+  FRONTEND_IMAGE="$FRONTEND_IMAGE" docker compose -f compose.yml --env-file .env up -d --no-build --no-deps --pull never frontend
   wait_healthy "$FRONTEND" 60
 }
 
