@@ -2,12 +2,15 @@
 
 import { useEffect, useState, type ReactElement } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { X } from 'lucide-react';
-import { API_BASE_URL } from '../../lib/api';
+import { Alert } from '@/components/ui/alert';
+import { cn } from '@/lib/utils';
+import { API_LINK_BASE_URL } from '../../lib/api';
 
 interface OAuthProviderMeta {
   id: 'google' | 'kakao' | 'naver';
+  /** 버튼에 보이는 짧은 이름. 접근성 이름(aria-label)은 "{name}로 {actionLabel}" 로 따로 붙는다. */
   name: string;
+  /** 브랜드 색은 globals.css 의 .oauth-brand 변수(다크 값 포함). */
   className: string;
   icon: ReactElement;
 }
@@ -16,10 +19,9 @@ const providers: OAuthProviderMeta[] = [
   {
     id: 'google',
     name: 'Google',
-    className:
-      'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 hover:border-stone-300',
+    className: 'border-(--g-bd) bg-(--g-bg) text-(--g-fg)',
     icon: (
-      <svg className="h-5 w-5" viewBox="0 0 24 24">
+      <svg className="size-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
         <path
           d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
           fill="#4285F4"
@@ -42,9 +44,9 @@ const providers: OAuthProviderMeta[] = [
   {
     id: 'kakao',
     name: '카카오',
-    className: 'border border-[#FEE500] bg-[#FEE500] text-stone-900 hover:bg-[#ffd900]',
+    className: 'border-(--k-bg) bg-(--k-bg) text-(--k-fg)',
     icon: (
-      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+      <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M12 4C6.99 4 3 7.229 3 11.218c0 2.121 1.19 3.994 3.09 5.264L5.4 21l4.118-2.256c.816.144 1.482.232 2.482.232 5.01 0 9-3.229 9-7.218C21 7.229 17.01 4 12 4z" />
       </svg>
     ),
@@ -52,9 +54,9 @@ const providers: OAuthProviderMeta[] = [
   {
     id: 'naver',
     name: '네이버',
-    className: 'border border-[#03C75A] bg-[#03C75A] text-white hover:bg-[#02b551]',
+    className: 'border-(--n-bg) bg-(--n-bg) text-(--n-fg)',
     icon: (
-      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+      <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M5 4h4.5l5 7.4V4H19v16h-4.5l-5-7.4V20H5z" />
       </svg>
     ),
@@ -66,23 +68,39 @@ interface OAuthButtonListProps {
   className?: string;
 }
 
+interface Notice {
+  variant: 'warn' | 'bad';
+  title: string;
+  message: string;
+  /** ms 후 자동으로 닫힌다. 없으면 직접 닫을 때까지 유지. */
+  autoDismiss?: number;
+}
+
 export function OAuthButtonList({ actionLabel, className }: OAuthButtonListProps) {
-  const wrapperClasses = className ?? 'mt-4 flex flex-col gap-3';
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   useEffect(() => {
     const error = searchParams.get('error');
     const provider = searchParams.get('provider') as OAuthProviderMeta['id'] | null;
-    if (error !== 'oauth_local_conflict') return;
+    if (error !== 'oauth_local_conflict' && error !== 'oauth_failed') return;
 
-    const providerName = providers.find((p) => p.id === provider)?.name ?? '해당 소셜';
-    const message =
-      `${providerName} 계정은 이미 이메일/비밀번호 로그인과 연결되어 있습니다. 먼저 로그인을 완료한 뒤 설정 화면에서 소셜 계정을 연동해주세요.`;
+    let next: Notice;
+    if (error === 'oauth_failed') {
+      next = { variant: 'bad', title: '소셜 로그인 실패', message: '소셜 로그인에 실패했습니다. 다시 시도해주세요.' };
+    } else {
+      const providerName = providers.find((p) => p.id === provider)?.name ?? '해당 소셜';
+      next = {
+        variant: 'warn',
+        title: '소셜 계정 안내',
+        message: `${providerName} 계정은 이미 이메일/비밀번호 로그인과 연결되어 있습니다. 먼저 로그인을 완료한 뒤 설정 화면에서 소셜 계정을 연동해주세요.`,
+        autoDismiss: 6000,
+      };
+    }
 
     const timer = window.setTimeout(() => {
-      setToastMessage(message);
+      setNotice(next);
     }, 0);
 
     const currentUrl = new URL(window.location.href);
@@ -96,41 +114,35 @@ export function OAuthButtonList({ actionLabel, className }: OAuthButtonListProps
   }, [router, searchParams]);
 
   useEffect(() => {
-    if (!toastMessage) return;
-    const timer = setTimeout(() => setToastMessage(null), 6000);
+    if (!notice?.autoDismiss) return;
+    const timer = setTimeout(() => setNotice(null), notice.autoDismiss);
     return () => clearTimeout(timer);
-  }, [toastMessage]);
+  }, [notice]);
 
   return (
-    <div className={wrapperClasses}>
-      {toastMessage && (
-        <div className="relative mb-2 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 shadow-sm">
-          <div className="flex-1">
-            <p className="text-sm font-semibold">소셜 계정 안내</p>
-            <p className="mt-1 leading-relaxed">{toastMessage}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="ml-2 text-amber-500 transition-colors hover:text-amber-700"
-          >
-            <X className="h-4 w-4" />
-            <span className="sr-only">닫기</span>
-          </button>
-        </div>
+    <div className={cn('oauth-brand grid gap-3', className)}>
+      {notice && (
+        <Alert variant={notice.variant} title={notice.title} onDismiss={() => setNotice(null)}>
+          <p>{notice.message}</p>
+        </Alert>
       )}
-      {providers.map((provider) => {
-        return (
+      <div className="grid grid-cols-3 gap-2">
+        {providers.map((provider) => (
           <a
             key={provider.id}
-            href={`${API_BASE_URL}/auth/${provider.id}`}
-            className={`flex w-full items-center justify-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium shadow-sm transition-all duration-200 ${provider.className}`}
+            href={`${API_LINK_BASE_URL}/auth/${provider.id}`}
+            aria-label={`${provider.name}로 ${actionLabel}`}
+            className={cn(
+              'inline-flex min-h-(--ctl-md) min-w-0 items-center justify-center gap-1.5 rounded-btn border-(length:--bw) px-2 text-[0.9375rem] font-bold whitespace-nowrap no-underline',
+              'transition duration-(--dur-fast) hover:brightness-95 active:translate-y-px sm:gap-2.5 sm:px-3.5',
+              provider.className,
+            )}
           >
             {provider.icon}
-            {`${provider.name}로 ${actionLabel}`}
+            {provider.name}
           </a>
-        );
-      })}
+        ))}
+      </div>
     </div>
   );
 }

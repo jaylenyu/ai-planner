@@ -3,8 +3,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AppCard } from "@/components/custom/app-card";
-import { PrimaryButton } from "@/components/custom/primary-button";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 function SubscribeFailContent() {
   const searchParams = useSearchParams();
@@ -12,28 +13,26 @@ function SubscribeFailContent() {
   const message = searchParams.get("message");
 
   return (
-    <main className="bg-[var(--background)] px-4 py-10">
+    <main id="main" className="bg-bg px-4 py-10">
       <div className="mx-auto max-w-xl">
-        <AppCard padding="lg" className="space-y-5">
-          <div>
-            <p className="text-sm font-semibold text-red-600">결제 실패</p>
-            <h1 className="mt-1 text-2xl font-bold text-stone-900">
-              결제가 완료되지 않았습니다
-            </h1>
+        <Card className="grid gap-5">
+          <div className="grid gap-1">
+            <p className="text-caption font-bold text-danger">결제 실패</p>
+            <h1 className="text-h3 font-extrabold">결제가 완료되지 않았습니다</h1>
           </div>
-          <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700">
+          <Alert variant="bad">
             <p>{message ?? "결제 과정이 중단되었거나 실패했습니다."}</p>
-            {code && <p className="mt-1 text-red-600">code: {code}</p>}
-          </div>
-          <div className="flex gap-2">
-            <PrimaryButton asChild variant="brand" size="sm">
+            {code && <p className="mt-1 text-fg-muted">code: {code}</p>}
+          </Alert>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
               <Link href="/subscribe">다시 시도</Link>
-            </PrimaryButton>
-            <PrimaryButton asChild variant="outline" size="sm">
+            </Button>
+            <Button asChild variant="ghost">
               <Link href="/plan">일정으로 돌아가기</Link>
-            </PrimaryButton>
+            </Button>
           </div>
-        </AppCard>
+        </Card>
       </div>
     </main>
   );

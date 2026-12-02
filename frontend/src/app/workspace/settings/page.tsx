@@ -1,10 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CalendarRange, CheckCircle2, Link2, Sparkles, UserPlus, Users } from 'lucide-react';
-import { AppCard } from '@/components/custom/app-card';
-import { PrimaryButton } from '@/components/custom/primary-button';
+import { Check, ChevronDown, Copy, Link2, UserPlus, Users } from 'lucide-react';
 import { ConfirmDialog } from '@/components/custom/ConfirmDialog';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardDescription, CardTitle } from '@/components/ui/card';
+import { Field, Input } from '@/components/ui/field';
+import { Skeleton } from '@/components/ui/skeleton';
 import { workspaceApi } from '@/lib/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 
@@ -14,11 +18,34 @@ function formatRole(role?: string) {
   return '미정';
 }
 
+const INVITE_STATUS_LABEL: Record<string, string> = {
+  pending: '대기 중',
+  accepted: '수락됨',
+};
+
+const OWNER_RULES = [
+  '플랜을 만들고 초대할 파트너를 선택합니다.',
+  '초대 링크를 발급하고 참여 상태를 관리합니다.',
+  '공유 플랜을 해체할 수 있습니다.',
+];
+const MEMBER_RULES = [
+  '초대 링크를 수락해 커플 플랜에 합류합니다.',
+  '공유 일정의 장소와 메모를 함께 확인합니다.',
+  '커플 플랜의 공유 일정을 열어 수정과 메모를 이어갑니다.',
+];
+const FLOW = [
+  '구독이 활성 상태인지 확인합니다.',
+  '커플 플랜을 만들고 파트너를 초대합니다.',
+  '일정 만들기 화면에서 공유 저장을 켜고 일정을 생성합니다.',
+  '보관함에서 개인 일정을 커플 플랜으로 이동할 수 있습니다.',
+];
+
 export default function WorkspaceSettingsPage() {
   const { workspace, role, loading, refetch } = useWorkspace();
   const [name, setName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -48,6 +75,7 @@ export default function WorkspaceSettingsPage() {
         email: inviteEmail,
       });
       setInviteUrl(response.inviteUrl);
+      setCopied(false);
       setInviteEmail('');
       await refetch();
     } catch (err) {
@@ -57,247 +85,225 @@ export default function WorkspaceSettingsPage() {
     }
   };
 
+  const copyInviteUrl = async () => {
+    if (!inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   return (
-    <div className="bg-[var(--background)]">
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="space-y-6">
-          <AppCard padding="lg" className="space-y-6 overflow-hidden">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-              <div className="max-w-2xl space-y-3">
-                <p className="text-sm font-semibold text-orange-600">공유설정</p>
-                <h1 className="text-3xl font-bold text-stone-900 sm:text-4xl">
-                  커플 플랜 연결과 초대를 관리하세요
-                </h1>
-                <p className="break-keep text-sm leading-6 text-stone-600">
-                  커플 플랜 생성, 파트너 초대, 멤버 상태, 플랜 해체 같은 공유
-                  설정을 이곳에서 관리합니다.
-                </p>
-              </div>
-              <div className="rounded-[24px] border border-violet-200 bg-violet-50 px-4 py-4 text-sm text-violet-800 lg:min-w-[240px]">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4" />
-                  <p className="font-semibold">현재 상태</p>
-                </div>
-                <p className="mt-2">
-                  {workspace
-                    ? `${workspace.name} · 멤버 ${workspace.members.length}명`
-                    : '아직 커플 플랜이 없습니다.'}
-                </p>
-                <p className="mt-1 text-violet-700">
-                  {workspace
-                    ? `현재 역할: ${roleLabel}`
-                    : '공유 플랜을 만들 준비를 해보세요.'}
-                </p>
-              </div>
+    <div data-density="compact" className="bg-bg">
+      <main id="main" className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
+        <div className="grid gap-4">
+          <header className="grid gap-1.5">
+            <p className="text-caption font-bold text-brand-700">공유설정</p>
+            <h1 className="text-h2 font-extrabold">커플 플랜 연결과 초대를 관리하세요</h1>
+            <p className="text-body text-fg-muted">
+              커플 플랜 생성, 파트너 초대, 멤버 상태, 플랜 해체 같은 공유 설정을 이곳에서 관리합니다.
+            </p>
+            <p className="text-body font-bold">
+              {workspace
+                ? `${workspace.name} · 멤버 ${workspace.members.length}명 · 현재 역할 ${roleLabel}`
+                : '아직 커플 플랜이 없습니다.'}
+            </p>
+          </header>
+
+          {loading && (
+            <div role="status" className="grid gap-2">
+              <span className="sr-only">커플 플랜을 확인하는 중...</span>
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-4 w-1/3" />
             </div>
+          )}
+          {error && <Alert variant="bad">{error}</Alert>}
 
-            {loading && (
-              <p className="text-sm text-stone-500">커플 플랜을 확인하는 중...</p>
-            )}
-            {error && (
-              <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
-              </div>
-            )}
-
-            {!workspace ? (
-              <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
-                <div className="space-y-2">
-                  <label className="block text-sm font-semibold text-stone-900">
-                    커플 플랜 이름
-                  </label>
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="우리 일정"
-                    className="w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-orange-300"
-                  />
-                </div>
-                <PrimaryButton
-                  type="button"
-                  variant="brand"
-                  loading={saving}
-                  onClick={() => void createWorkspace()}
-                >
+          {!workspace ? (
+            <Card className="grid gap-4">
+              <CardTitle>커플 플랜 만들기</CardTitle>
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                <Field label="커플 플랜 이름">
+                  <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="우리 일정" />
+                </Field>
+                <Button type="button" loading={saving} onClick={() => void createWorkspace()}>
                   커플 플랜 만들기
-                </PrimaryButton>
+                </Button>
               </div>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-[24px] border border-stone-200 bg-white p-5">
-                  <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 text-orange-500" />
-                    <h2 className="text-base font-bold text-stone-900">멤버</h2>
-                  </div>
-                  <div className="mt-4 space-y-3">
-                    {workspace.members.map((member) => (
-                      <div
-                        key={member.id}
-                        className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="font-semibold text-stone-900">
-                            {member.user.nickname}
-                          </p>
-                          <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-stone-500">
-                            {member.role === 'owner' ? '플랜 오너' : '파트너'}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-stone-500">
+            </Card>
+          ) : (
+            <>
+              <Card className="grid gap-3">
+                <CardTitle className="flex items-center gap-2">
+                  <Users aria-hidden="true" className="size-4.5 text-brand-700" />
+                  멤버
+                </CardTitle>
+                <ul className="divide-y divide-border">
+                  {workspace.members.map((member) => (
+                    <li key={member.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-body font-bold">{member.user.nickname}</p>
+                        <p className="tnum text-caption text-fg-muted">
                           합류일 {new Date(member.joinedAt).toLocaleDateString('ko-KR')}
                         </p>
                       </div>
-                    ))}
-                  </div>
-                </div>
+                      <Badge variant={member.role === 'owner' ? 'ok' : 'neutral'}>
+                        {member.role === 'owner' ? '플랜 오너' : '파트너'}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
 
-                <div className="rounded-[24px] border border-stone-200 bg-white p-5">
-                  <div className="flex items-center gap-2">
-                    <UserPlus className="h-4 w-4 text-orange-500" />
-                    <h2 className="text-base font-bold text-stone-900">
-                      초대 링크 관리
-                    </h2>
-                  </div>
-                  <p className="mt-2 text-sm text-stone-500">
-                    플랜 오너만 초대할 수 있고, 발급된 링크는 7일간 유효합니다.
-                  </p>
-                  <div className="mt-4 space-y-3">
-                    <input
+              <Card className="grid gap-3">
+                <CardTitle className="flex items-center gap-2">
+                  <UserPlus aria-hidden="true" className="size-4.5 text-brand-700" />
+                  초대 링크 관리
+                </CardTitle>
+                <CardDescription>플랜 오너만 초대할 수 있고, 발급된 링크는 7일간 유효합니다.</CardDescription>
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                  <Field label="초대할 이메일">
+                    <Input
+                      type="email"
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
                       placeholder="초대할 이메일"
-                      className="w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm outline-none focus:border-orange-300"
                     />
-                    <PrimaryButton
+                  </Field>
+                  <Button
+                    type="button"
+                    loading={saving}
+                    disabled={!inviteEmail.trim()}
+                    onClick={() => void invite()}
+                  >
+                    초대 보내기
+                  </Button>
+                </div>
+                {inviteUrl && (
+                  <div className="grid gap-2 rounded-md border-(length:--bw) border-border bg-surface-2 p-3">
+                    <p className="flex items-center gap-2 text-body font-bold">
+                      <Link2 aria-hidden="true" className="size-4.5 text-brand-700" />
+                      초대 링크
+                    </p>
+                    <a href={inviteUrl} className="flex min-h-11 items-center text-body break-all text-brand-700 underline underline-offset-2">
+                      {inviteUrl}
+                    </a>
+                    <Button
                       type="button"
-                      variant="brand"
-                      loading={saving}
-                      disabled={!inviteEmail.trim()}
-                      onClick={() => void invite()}
+                      variant="ghost"
+                      size="sm"
+                      className="justify-self-start"
+                      onClick={() => void copyInviteUrl()}
                     >
-                      초대 보내기
-                    </PrimaryButton>
-                    {inviteUrl && (
-                      <div className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-4 text-sm text-stone-700">
-                        <div className="flex items-center gap-2">
-                          <Link2 className="h-4 w-4 text-orange-500" />
-                          <p className="font-semibold text-stone-900">초대 링크</p>
-                        </div>
-                        <a
-                          href={inviteUrl}
-                          className="mt-2 block break-all text-orange-600"
-                        >
-                          {inviteUrl}
-                        </a>
-                      </div>
-                    )}
-                    {workspace.invites.length > 0 && (
-                      <div className="space-y-2">
-                        {workspace.invites.map((invite) => (
-                          <div
-                            key={invite.id}
-                            className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-700"
-                          >
-                            <div className="flex items-center justify-between gap-3">
-                              <p className="font-semibold text-stone-900">{invite.email}</p>
-                              <span className="rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-600">
-                                {invite.status}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-xs text-stone-500">
-                              만료일 {new Date(invite.expiresAt).toLocaleDateString('ko-KR')}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                      {copied ? (
+                        <Check aria-hidden="true" className="size-4" />
+                      ) : (
+                        <Copy aria-hidden="true" className="size-4" />
+                      )}
+                      {copied ? '복사됨' : '링크 복사'}
+                    </Button>
                   </div>
-                </div>
-              </div>
-            )}
-          </AppCard>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <AppCard
-              padding="lg"
-              className={`space-y-4 ${role === 'owner' ? 'border-orange-200 bg-orange-50/50' : ''}`}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-orange-500" />
-                  <h2 className="text-base font-bold text-stone-900">플랜 오너</h2>
-                </div>
-                {role === 'owner' && (
-                  <span className="rounded-full bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-700">
-                    현재 역할
-                  </span>
                 )}
-              </div>
-              <ul className="space-y-2 text-sm text-stone-600">
-                <li>플랜을 만들고 초대할 파트너를 선택합니다.</li>
-                <li>초대 링크를 발급하고 참여 상태를 관리합니다.</li>
-                <li>공유 플랜을 해체할 수 있습니다.</li>
-              </ul>
-            </AppCard>
-
-            <AppCard
-              padding="lg"
-              className={`space-y-4 ${role === 'member' ? 'border-violet-200 bg-violet-50/50' : ''}`}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <CalendarRange className="h-4 w-4 text-violet-500" />
-                  <h2 className="text-base font-bold text-stone-900">파트너</h2>
-                </div>
-                {role === 'member' && (
-                  <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-semibold text-violet-700">
-                    현재 역할
-                  </span>
+                {workspace.invites.length > 0 && (
+                  <ul className="divide-y divide-border rounded-md border-(length:--bw) border-border">
+                    {workspace.invites.map((inv) => (
+                      <li key={inv.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="truncate text-body font-bold">{inv.email}</p>
+                          <p className="tnum text-caption text-fg-muted">
+                            만료일 {new Date(inv.expiresAt).toLocaleDateString('ko-KR')}
+                          </p>
+                        </div>
+                        <Badge variant={inv.status === 'pending' ? 'warn' : 'neutral'}>
+                          {INVITE_STATUS_LABEL[inv.status] ?? inv.status}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-              </div>
-              <ul className="space-y-2 text-sm text-stone-600">
-                <li>초대 링크를 수락해 커플 플랜에 합류합니다.</li>
-                <li>공유 일정의 장소와 메모를 함께 확인합니다.</li>
-                <li>커플 플랜의 공유 일정을 열어 수정과 메모를 이어갑니다.</li>
-              </ul>
-            </AppCard>
-          </div>
+              </Card>
+            </>
+          )}
 
-          {workspace && (
-            <AppCard padding="lg" className="space-y-4">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-orange-500" />
-                <h2 className="text-base font-bold text-stone-900">
+          <Card className="grid gap-3">
+            <CardTitle>역할과 사용 흐름</CardTitle>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <section
+                aria-labelledby="role-owner"
+                className={`rounded-md border-(length:--bw) p-3 ${role === 'owner' ? 'border-brand-500 bg-brand-50' : 'border-border'}`}
+              >
+                <h3 id="role-owner" className="mb-1.5 flex items-center justify-between gap-2 text-body font-extrabold">
+                  플랜 오너
+                  {role === 'owner' && <Badge variant="ok">현재 역할</Badge>}
+                </h3>
+                <ul className="grid list-disc gap-1 pl-5 text-body text-fg-muted">
+                  {OWNER_RULES.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              </section>
+              <section
+                aria-labelledby="role-member"
+                className={`rounded-md border-(length:--bw) p-3 ${role === 'member' ? 'border-brand-500 bg-brand-50' : 'border-border'}`}
+              >
+                <h3 id="role-member" className="mb-1.5 flex items-center justify-between gap-2 text-body font-extrabold">
+                  파트너
+                  {role === 'member' && <Badge variant="ok">현재 역할</Badge>}
+                </h3>
+                <ul className="grid list-disc gap-1 pl-5 text-body text-fg-muted">
+                  {MEMBER_RULES.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+            {workspace && (
+              <details className="group rounded-md border-(length:--bw) border-border">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-body font-bold">
                   사용 흐름
-                </h2>
-              </div>
-              <ul className="grid gap-2 text-sm text-stone-600 md:grid-cols-2">
-                <li>구독이 활성 상태인지 확인합니다.</li>
-                <li>커플 플랜을 만들고 파트너를 초대합니다.</li>
-                <li>`/plan`에서 공유 저장을 켜고 일정을 생성합니다.</li>
-                <li>보관함에서 개인 일정을 커플 플랜으로 이동할 수 있습니다.</li>
-              </ul>
-              <div className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-4 text-sm text-stone-700">
-                <p className="font-semibold text-stone-900">현재 상태</p>
-                <p className="mt-1">
-                  멤버 {workspace.members.length}명
-                  {role ? ` · 내 역할 ${roleLabel}` : ''}
-                </p>
-                <p className="mt-1 text-stone-500">
-                  공유 일정은 커플 플랜에서 확인하고 메모를 남길 수 있습니다.
-                </p>
-              </div>
-              {role === 'owner' && (
-                <PrimaryButton
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-4.5 text-fg-muted transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <div className="grid gap-2 border-t border-border px-3 py-3 text-body text-fg-muted">
+                  <ol className="grid list-decimal gap-1 pl-5">
+                    {FLOW.map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ol>
+                  <p>
+                    멤버 {workspace.members.length}명
+                    {role ? ` · 내 역할 ${roleLabel}` : ''}. 공유 일정은 커플 플랜에서 확인하고 메모를 남길 수 있습니다.
+                  </p>
+                </div>
+              </details>
+            )}
+          </Card>
+
+          {workspace && role === 'owner' && (
+            <Card className="grid gap-3 border-danger bg-danger-bg">
+              <CardTitle className="text-danger">위험 영역</CardTitle>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-body font-bold">커플 플랜 해체</p>
+                  <p className="mt-0.5 text-caption text-fg-muted">
+                    공유 연결이 해제되고, 공유 일정은 각자의 보관함으로 분리됩니다.
+                  </p>
+                </div>
+                <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
+                  className="shrink-0 border-danger text-danger hover:bg-danger-bg"
                   onClick={() => setConfirmOpen(true)}
                 >
                   커플 플랜 해체
-                </PrimaryButton>
-              )}
-            </AppCard>
+                </Button>
+              </div>
+            </Card>
           )}
         </div>
       </main>

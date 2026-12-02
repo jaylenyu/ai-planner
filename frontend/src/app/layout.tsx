@@ -4,6 +4,7 @@ import Script from "next/script";
 import { AppChrome } from "@/components/providers/AppChrome";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { RouteScrollManager } from "@/components/providers/RouteScrollManager";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://date-planner.us";
@@ -29,6 +30,7 @@ export const metadata: Metadata = {
     type: "website",
     url: siteUrl,
     siteName: "DatePlanner",
+    locale: "ko_KR",
     title: "DatePlanner — AI 일정 플래너",
     description:
       "자연어 한마디로 완벽한 데이트 코스와 여행 일정을 만들어보세요. AI가 최적 동선을 생성합니다.",
@@ -47,7 +49,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#e07b39",
+  themeColor: "#a85862",
 };
 
 export default async function RootLayout({
@@ -76,15 +78,20 @@ export default async function RootLayout({
   };
 
   return (
-    <html lang="ko" className="h-full antialiased font-sans">
+    <html
+      lang="ko"
+      className="h-full antialiased font-sans"
+      suppressHydrationWarning
+    >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link rel="preconnect" href="https://oapi.map.naver.com" />
         <link rel="dns-prefetch" href="//oapi.map.naver.com" />
       </head>
       <body className="min-h-full flex flex-col">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md focus:bg-surface focus:text-fg focus:px-3 focus:py-2 focus:shadow"
         >
           본문으로 건너뛰기
         </a>
