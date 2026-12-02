@@ -116,7 +116,7 @@ export function AccountSection({ me, showToast }: { me: MeResponse | undefined; 
         <p className="text-caption font-bold text-fg-muted">이메일</p>
         <p className="text-body font-bold break-all">{me?.email ?? '등록된 이메일이 없습니다.'}</p>
       </div>
-      {!me?.email && <EmailRegisterBox showToast={showToast} />}
+      {!me?.email && <EmailRegisterBox me={me} showToast={showToast} />}
     </Card>
   );
 }

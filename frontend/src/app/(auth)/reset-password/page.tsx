@@ -27,6 +27,10 @@ function ResetPasswordForm() {
       setError('비밀번호가 일치하지 않습니다.');
       return;
     }
+    if (password.length < 8 || password.length > 32) {
+      setError('비밀번호는 8~32자로 입력해주세요.');
+      return;
+    }
     if (!token) {
       setError('유효하지 않은 링크입니다.');
       return;
@@ -51,7 +55,7 @@ function ResetPasswordForm() {
           <Check />
         </AuthHeroIcon>
         <h1 className="text-[1.5rem] font-extrabold tracking-tight">비밀번호가 변경되었습니다</h1>
-        <p className="text-[0.9375rem] text-fg-muted">로그인 페이지로 이동합니다...</p>
+        <p className="text-[0.9375rem] text-fg-muted">보안을 위해 모든 기기에서 로그아웃되었어요. 새 비밀번호로 다시 로그인해주세요.</p>
       </div>
     );
   }
@@ -66,8 +70,9 @@ function ResetPasswordForm() {
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="6자 이상 입력하세요"
-            minLength={6}
+            placeholder="8~32자"
+            minLength={8}
+            maxLength={32}
             required
           />
         </Field>

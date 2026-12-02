@@ -8,22 +8,29 @@ import { AuthHeading, AuthHeroIcon, authLinkClass } from '@/components/auth/Auth
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
+import { TurnstileBox } from '@/components/auth/TurnstileBox';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
     try {
-      await api.post('/auth/forgot-password', { email });
+      // 토큰이 없으면(사이트키 미설정/위젯 실패) 필드를 생략한다. 서버는 TURNSTILE_REQUIRED 일 때만 필수로 본다.
+      await api.post('/auth/forgot-password', captchaToken ? { email, captchaToken } : { email });
       setSent(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : '오류가 발생했습니다.');
+      // Turnstile 토큰은 1회용이라 실패 후에는 위젯을 다시 그린다.
+      setCaptchaToken('');
+      setCaptchaKey((key) => key + 1);
     } finally {
       setLoading(false);
     }
@@ -57,6 +64,7 @@ export default function ForgotPasswordPage() {
                 required
               />
             </Field>
+            <TurnstileBox key={`forgot-turnstile-${captchaKey}`} onToken={setCaptchaToken} />
             {error && <Alert variant="bad">{error}</Alert>}
             <Button type="submit" size="lg" loading={loading} className="w-full">
               {loading ? '전송 중...' : '재설정 링크 보내기'}
