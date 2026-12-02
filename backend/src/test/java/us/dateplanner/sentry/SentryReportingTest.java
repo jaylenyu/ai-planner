@@ -123,6 +123,24 @@ class SentryReportingTest {
     }
 
     @Test
+    void sanitizer는_결제_비밀번호_캡차_필드도_가린다() {
+        SentryEvent event = new SentryEvent();
+        event.setExtras(Map.of("newPassword", "a", "currentPassword", "b", "verifyToken", "c",
+                "paymentKey", "d", "captchaToken", "e", "keep", "ok"));
+        Request request = new Request();
+        request.setUrl("https://x.example/pay?paymentKey=pk_live&orderId=o1&captchaToken=zz");
+        event.setRequest(request);
+
+        SentryEvent out = sanitizer.execute(event, new io.sentry.Hint());
+
+        assertThat(out.getExtras()).containsEntry("newPassword", "[Filtered]")
+                .containsEntry("currentPassword", "[Filtered]").containsEntry("verifyToken", "[Filtered]")
+                .containsEntry("paymentKey", "[Filtered]").containsEntry("captchaToken", "[Filtered]")
+                .containsEntry("keep", "ok");
+        assertThat(out.getRequest().getUrl()).isEqualTo("https://x.example/pay?paymentKey=[Filtered]&orderId=o1&captchaToken=[Filtered]");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void sanitizer는_민감_필드와_쿼리_토큰을_가린다() {
         SentryEvent event = new SentryEvent();

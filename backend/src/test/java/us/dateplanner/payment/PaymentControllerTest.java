@@ -167,7 +167,7 @@ class PaymentControllerTest {
 
     @Test
     void webhook은_인증_없이_접근_가능하고_received를_반환한다() throws Exception {
-        when(paymentService.handleWebhook(any())).thenReturn(new WebhookAck(true));
+        when(paymentService.handleWebhook(any(String.class), any(), any())).thenReturn(new WebhookAck(true));
 
         mvc.perform(post("/api/payment/webhook").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"orderId\":\"o-1\",\"status\":\"CANCELED\",\"anything\":[1,2]}"))

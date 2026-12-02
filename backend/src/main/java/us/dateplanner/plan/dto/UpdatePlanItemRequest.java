@@ -1,5 +1,6 @@
 package us.dateplanner.plan.dto;
 
+import jakarta.validation.constraints.Pattern;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Size;
 public class UpdatePlanItemRequest {
 
     @NotNull(message = "updatedAt must be a string")
+    @Size(max = 64, message = "updatedAt must be shorter than or equal to 64 characters")
     private String updatedAt;
 
     @Size(max = 120, message = "name must be shorter than or equal to 120 characters")
@@ -29,8 +31,11 @@ public class UpdatePlanItemRequest {
     private Double lat;
     private Double lng;
 
+    @Size(max = 2048, message = "link must be shorter than or equal to 2048 characters")
+    @Pattern(regexp = "(?i)^https?://\\S+$", message = "link must be a URL address")
     private String link;
     private boolean linkPresent;
+    @Size(max = 40, message = "source must be shorter than or equal to 40 characters")
     private String source;
     private boolean sourcePresent;
 

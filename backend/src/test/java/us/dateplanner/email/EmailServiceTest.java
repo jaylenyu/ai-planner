@@ -66,6 +66,26 @@ class EmailServiceTest {
     }
 
     @Test
+    void 사용자_유래_값은_HTML로_이스케이프된다() throws Exception {
+        String evil = "<img src=x onerror=alert(1)>\"'&";
+        new EmailService(props, sender).sendWorkspaceInvite("to@x.com", evil,
+                "https://front.example/j?a=1&b=\"><b>x</b>");
+        String body = html(sent());
+        assertThat(body).doesNotContain("<img src=x").doesNotContain("<b>x</b>");
+        assertThat(body).contains("&lt;img src=x onerror=alert(1)&gt;&quot;&#39;&amp;")
+                .contains("href=\"https://front.example/j?a=1&amp;b=&quot;&gt;&lt;b&gt;x&lt;/b&gt;\"");
+    }
+
+    @Test
+    void 영수증의_외부_값도_이스케이프된다() throws Exception {
+        new EmailService(props, sender).sendPaymentReceipt(new EmailService.PaymentReceipt(
+                "to@x.com", "o<b>1", "pk\"><i>", 3900, "<u>CARD</u>", Instant.parse("2026-12-01T00:00:00Z"), null));
+        String body = html(sent());
+        assertThat(body).doesNotContain("o<b>1").doesNotContain("<i>").doesNotContain("<u>CARD</u>");
+        assertThat(body).contains("o&lt;b&gt;1").contains("pk&quot;&gt;&lt;i&gt;");
+    }
+
+    @Test
     void oauthReminderListsProviders() throws Exception {
         new EmailService(props, sender).sendOauthAccountReminder("to@x.com", List.of("Google", "Kakao"));
         MimeMessage m = sent();

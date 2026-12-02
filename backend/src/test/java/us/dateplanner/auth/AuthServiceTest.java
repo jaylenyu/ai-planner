@@ -138,7 +138,7 @@ class AuthServiceTest {
     void accessTokenCarriesOriginalClaimsAndRefreshIsStoredAsSha256() {
         User u = user("u1", "a@b.com", "password1");
         u.setRole(Role.ADMIN);
-        u.setAdminReadOnly(true);
+        u.setAdminReadOnly(false);
         when(users.findByEmail("a@b.com")).thenReturn(Optional.of(u));
 
         TokenPair pair = service.adminLogin(new LoginRequest("a@b.com", "password1"), "ip");
@@ -148,7 +148,8 @@ class AuthServiceTest {
         assertThat(c.get("email")).isEqualTo("a@b.com");
         assertThat(c.get("nickname")).isEqualTo("닉네임");
         assertThat(c.get("role")).isEqualTo("ADMIN");
-        assertThat(c.get("adminReadOnly")).isEqualTo(true);
+        assertThat(c.get("adminReadOnly")).isEqualTo(false);
+        assertThat(c.get("publicDemo")).isNull();
         assertThat(c.getExpiration().getTime() - c.getIssuedAt().getTime()).isBetween(14 * 60_000L, 16 * 60_000L);
 
         ArgumentCaptor<RefreshToken> rt = ArgumentCaptor.forClass(RefreshToken.class);
@@ -157,6 +158,23 @@ class AuthServiceTest {
         assertThat(rt.getValue().getUserId()).isEqualTo("u1");
         assertThat(rt.getValue().getExpiresAt()).isBetween(
                 Instant.now().plus(Duration.ofDays(30)).minusSeconds(60), Instant.now().plus(Duration.ofDays(30)).plusSeconds(60));
+    }
+
+    @Test
+    void publicDemoSessionsAreShortLived() {
+        User u = user("u1", "demo@b.com", "password1");
+        u.setRole(Role.ADMIN);
+        u.setAdminReadOnly(true);
+        when(users.findByEmail("demo@b.com")).thenReturn(Optional.of(u));
+
+        TokenPair pair = service.adminLogin(new LoginRequest("demo@b.com", "password1"), "ip");
+
+        Claims c = jwt.parse(pair.accessToken()).orElseThrow();
+        assertThat(c.get("publicDemo")).isEqualTo(true);
+        assertThat(c.getExpiration().getTime() - c.getIssuedAt().getTime()).isBetween(9 * 60_000L, 11 * 60_000L);
+        ArgumentCaptor<RefreshToken> rt = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokens).save(rt.capture());
+        assertThat(rt.getValue().getExpiresAt()).isBefore(Instant.now().plus(Duration.ofMinutes(11)));
     }
 
     @Test
