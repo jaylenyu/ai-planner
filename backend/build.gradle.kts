@@ -18,7 +18,7 @@ repositories {
 }
 
 val jjwtVersion = "0.12.6"
-val sentryVersion = "8.20.0"
+val sentryVersion = "8.65.1"
 val awsSdkVersion = "2.59.11"
 
 dependencies {
