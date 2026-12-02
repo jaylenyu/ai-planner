@@ -20,10 +20,10 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-surface-2 py-16">
+    <main id="main" className="min-h-screen bg-surface-2 py-16">
       <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
         <PrivacyContent />
       </div>
-    </div>
+    </main>
   );
 }
