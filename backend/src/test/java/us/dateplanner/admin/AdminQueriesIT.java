@@ -152,6 +152,7 @@ class AdminQueriesIT {
         String ws = workspace(owner);
         String subId = subscription(owner, "active");
         payment(owner, subId, "DONE", "{\"k\":[1,2]}");
+        jdbc.update("UPDATE \"Payment\" SET \"paymentKey\" = 'tgen_abcdefghijklmnop123456' WHERE \"userId\" = ?", owner);
         plan(owner, ws, "홍대");
         jdbc.update("INSERT INTO \"WorkspaceInvite\" (\"id\", \"workspaceId\", \"inviterId\", \"email\", \"token\", \"expiresAt\") VALUES (?, ?, ?, 'i@x.com', ?, now() + interval '1 day')",
                 id(), ws, owner, id());
@@ -162,7 +163,10 @@ class AdminQueriesIT {
         Map<String, Object> sub = (Map<String, Object>) detail.get("subscription");
         assertThat((List<Map<String, Object>>) sub.get("payments")).hasSize(1);
         List<Map<String, Object>> payments = (List<Map<String, Object>>) detail.get("payments");
-        assertThat(payments.get(0).get("rawResponse")).isEqualTo(Map.of("k", List.of(1, 2)));
+        // column whitelist: no rawResponse, paymentKey cut to its last 6 characters
+        assertThat(payments.get(0)).doesNotContainKey("rawResponse").containsEntry("paymentKey", "…123456");
+        assertThat(((List<Map<String, Object>>) sub.get("payments")).get(0)).doesNotContainKey("rawResponse");
+        assertThat(detail).doesNotContainKeys("password", "inAppNotificationsEnabled", "emailNotificationsEnabled");
         List<Map<String, Object>> plans = (List<Map<String, Object>>) detail.get("plans");
         assertThat(plans).hasSize(1);
         assertThat((List<?>) plans.get(0).get("items")).hasSize(1);
@@ -289,7 +293,8 @@ class AdminQueriesIT {
         assertThat(logs.lines()).singleElement().satisfies(l -> {
             assertThat(l.level()).isEqualTo("WARN");
             assertThat(l.message()).isEqualTo("[/plan/generate] UA-find-me");
-            assertThat(((Map<String, Object>) l.raw())).containsKeys("id", "userId", "ipAddress", "userAgent", "endpoint", "cost", "timestamp");
+            assertThat(((Map<String, Object>) l.raw())).containsKeys("id", "userId", "userAgent", "endpoint", "cost", "timestamp")
+                    .doesNotContainKey("ipAddress");
         });
 
         OpsResponses.Cost cost = ops.getOpsCost(false);
