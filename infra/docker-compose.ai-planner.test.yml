@@ -1,11 +1,31 @@
+# test 스택 compose. deploy-test.yml(수동 전용)만 서버 /srv/apps/ai-planner-test/compose.yml 로 배포한다.
+#
+# 보안 메모 (docs/security/test-isolation.md 참고):
+# - 호스트 포트는 127.0.0.1 로만 바인딩한다(보안그룹과 무관하게 외부 직접 접근 차단). nginx 는 컨테이너 이름(proxy-net)으로 접근한다.
+# - 시크릿은 prod 와 분리한다(deploy-test.yml 이 TEST_* 시크릿만 .env 에 기록). 이 compose 는 prod 와 같은 app-net(ai-planner_app-net)에
+#   붙고 prod postgres 컨테이너를 쓴다. 아래 항목은 코드로 바꿀 수 없어 서버 작업이 필요하다:
+#     1) DB 롤 분리: aiplanner_test DB 의 소유자를 별도 롤(aiplanner_test)로 두고 prod DB 에는 접근 불가하게 한다.
+#     2) 네트워크 분리: test 전용 네트워크 + test 전용 postgres(또는 DB 롤 분리 후에도 app-net 공유는 유지됨에 유의).
+# - read_only/tmpfs/cap_drop 하드닝은 test 에서 먼저 적용해 검증한다. 통과하면 prod 에 적용한다(prod 는 아직 미적용).
+# 메모리: test Spring(약 260MB) + test 프론트(약 40MB)는 prod 와 동시에 상시 구동할 수 없다(t3.micro 916MB). backend/DEPLOY.md 참고.
 services:
   backend:
-    image: ghcr.io/jaylenyu/ai-planner-backend:canary
+    # Spring Boot 백엔드. 이미지는 canary.yml 이 빌드한다. 한도/JVM 옵션 근거: backend/MEMORY.md
+    image: ${BACKEND_IMAGE:-ghcr.io/jaylenyu/ai-planner-backend:canary}
     container_name: ai-planner-backend-test
     restart: unless-stopped
-    mem_limit: 150m
-    mem_reservation: 100m
-    cpus: "0.5"
+    mem_limit: 320m
+    mem_reservation: 256m
+    cpus: "2.0"
+    pids_limit: 256
+    # 하드닝(test 선적용): 앱이 깨지면 이 블록을 제거하고 보고한다. tmpfs 는 컨테이너 mem_limit 에 포함된다.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     logging:
       driver: "json-file"
       options:
@@ -13,16 +33,15 @@ services:
         max-file: "3"
     env_file: /srv/apps/ai-planner-test/.env
     environment:
+      # PaymentService 가 NODE_ENV 를 읽는다 (prod 와 동일하게 유지).
       NODE_ENV: production
       PORT: "4000"
-      NODE_OPTIONS: --max-old-space-size=128
       GOOGLE_APPLICATION_CREDENTIALS: /app/secrets/ga4-sa.json
-    command: ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node dist/src/main.js"]
+      # JAVA_OPTS 는 이미지 기본값(backend/Dockerfile)을 사용한다.
     volumes:
-      - /home/ec2-user/infra/regions.json:/app/dist/src/shared/region/regions.json:ro
       - /srv/apps/ai-planner-test/secrets/ga4-sa.json:/app/secrets/ga4-sa.json:ro
     ports:
-      - "4100:4000"
+      - "127.0.0.1:4100:4000"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
       interval: 30s
@@ -34,12 +53,22 @@ services:
       - proxy-net
 
   frontend:
-    image: ghcr.io/jaylenyu/ai-planner-frontend:canary
+    image: ${FRONTEND_IMAGE:-ghcr.io/jaylenyu/ai-planner-frontend:canary}
     container_name: ai-planner-frontend-test
     restart: unless-stopped
     mem_limit: 96m
     mem_reservation: 48m
     cpus: "0.25"
+    pids_limit: 128
+    # 하드닝(test 선적용): Next.js 는 /tmp 와 .next/cache 에 쓴다. uid 1001 = Dockerfile 의 nextjs 사용자.
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /app/.next/cache:size=32m,uid=1001,gid=1001
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     logging:
       driver: "json-file"
       options:
@@ -50,7 +79,7 @@ services:
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=96
     ports:
-      - "3100:3000"
+      - "127.0.0.1:3100:3000"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
       interval: 30s

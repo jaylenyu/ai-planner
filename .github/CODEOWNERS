@@ -1,0 +1,27 @@
+# 보안 경계 파일은 소유자 리뷰를 요구한다 (브랜치 보호의 "Require review from Code Owners" 를 켜면 강제됨)
+/.github/                                   @jaylenyu
+/infra/                                     @jaylenyu
+/scripts/                                   @jaylenyu
+/docs/security/                             @jaylenyu
+/.env*.template                             @jaylenyu
+/backend/Dockerfile                         @jaylenyu
+/backend/Dockerfile.dockerignore            @jaylenyu
+/backend/gradle/wrapper/                    @jaylenyu
+/frontend/Dockerfile                        @jaylenyu
+/frontend/.dockerignore                     @jaylenyu
+# 인증/결제/관리자/보안 설정
+/backend/src/main/java/us/dateplanner/auth/       @jaylenyu
+/backend/src/main/java/us/dateplanner/security/   @jaylenyu
+/backend/src/main/java/us/dateplanner/payment/    @jaylenyu
+/backend/src/main/java/us/dateplanner/admin/      @jaylenyu
+/backend/src/main/java/us/dateplanner/config/     @jaylenyu
+/backend/src/main/java/us/dateplanner/shared/     @jaylenyu
+/frontend/src/lib/server/                         @jaylenyu
+/frontend/src/lib/admin-*.ts                      @jaylenyu
+/frontend/src/lib/auth.ts                         @jaylenyu
+/frontend/src/lib/jwt.ts                          @jaylenyu
+/frontend/src/lib/safe-redirect.ts                @jaylenyu
+/frontend/src/app/api/                            @jaylenyu
+/frontend/src/app/(auth)/                         @jaylenyu
+/frontend/src/app/admin/                          @jaylenyu
+/frontend/next.config.ts                          @jaylenyu

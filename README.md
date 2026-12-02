@@ -60,14 +60,13 @@ Nginx (TLS 종료, 도메인/경로 라우팅)
 develop ──PR──▶ canary ──PR──▶ main
                   │               │
                   ▼               ▼
-        test.date-planner.us   date-planner.us
-        (프론트엔드 자동)       (프론트엔드 자동)
-                              + SemVer 태그 / GitHub Release
+   :canary 이미지 build      date-planner.us
+   (test 배포는 수동)        + SemVer 태그 / GitHub Release
 ```
 
 - `develop`: 일상 작업 브랜치. 여기서 `canary`로 PR을 엽니다.
-- `canary`: 통합/검증 브랜치. 머지되면 프론트엔드 변경분이 test 환경에 자동 배포됩니다. 백엔드는 자동 배포되지 않고 [GitHub Actions](#github-actions)의 `deploy-spring.yml`로 수동 배포합니다.
-- `main`: 운영 릴리스 브랜치. test에서 검증된 변경만 `canary → main` PR로 올립니다. 머지되면 프론트엔드 변경분이 운영에 자동 배포되고 SemVer 태그/Release가 만들어집니다. 백엔드는 마찬가지로 수동 배포입니다.
+- `canary`: 통합/검증 브랜치. 머지되면 `:canary` 이미지가 빌드됩니다. test 환경 배포는 서버 메모리 때문에 수동입니다(`Deploy to Test (manual)`).
+- `main`: 운영 릴리스 브랜치. test에서 검증된 변경만 `canary → main` PR로 올립니다.
 - `canary`, `main`은 직접 push하지 않고 PR로만 머지합니다. 정책 전문은 [docs/release-versioning.md](./docs/release-versioning.md)를 참고하세요.
 
 ## 기술 스택
@@ -94,10 +93,12 @@ develop ──PR──▶ canary ──PR──▶ main
 ai-planner/
 ├── .github/
 │   ├── workflows/            # CI, 배포, 릴리스 자동화
-│   └── scripts/              # 스모크 테스트, prod 배포 서버 측 단계 스크립트
-├── backend-spring/
+│   └── scripts/              # 서버 측 배포/롤백 단계, 스모크 테스트
+├── backend/
 │   ├── build.gradle.kts
 │   ├── Dockerfile
+│   ├── data/                 # regions.json 원본 데이터(법정동/지하철 CSV)
+│   ├── scripts/              # regions.json 생성/좌표 보강 Python 스크립트
 │   ├── memtest/              # 메모리 한도별 부하/안정성 측정 도구
 │   ├── MEMORY.md             # JVM/컨테이너 메모리 실측과 권고
 │   ├── DEPLOY.md             # 배포 절차와 서버 확인 항목
@@ -113,6 +114,7 @@ ai-planner/
 │       │   ├── user/ email/ sentry/ config/ common/
 │       └── main/resources/
 │           ├── application.yml
+│           ├── regions/regions.json   # 지역 사전(생성물)
 │           └── db/migration/          # Flyway SQL
 ├── frontend/
 │   └── src/
@@ -122,7 +124,7 @@ ai-planner/
 │       ├── lib/              # API client, 세션, 타입, 서버 유틸
 │       ├── stores/           # Zustand (authStore)
 │       └── proxy.ts          # 보호 경로 인증 리다이렉트
-├── infra/                    # Compose 파일, Nginx 설정, 테스트 서버 초기화 스크립트
+├── infra/                    # Compose, Nginx 설정, 테스트 서버 초기화
 ├── scripts/                  # 서버 유틸 (CloudWatch agent 설치)
 ├── docs/                     # 릴리스/버저닝 정책
 ├── .env.production.template
@@ -207,11 +209,11 @@ Auth는 공개 12 + 사용자 11 = 23개입니다. 인증 없이 열려 있는 �
 - `Notification`: 인앱 알림
 - `ApiUsage`: API 호출량/비용 기록
 
-스키마는 Flyway가 관리합니다. 마이그레이션 SQL은 `backend-spring/src/main/resources/db/migration/`에 두고(`V1__baseline.sql`), Hibernate는 `ddl-auto: validate`로 엔티티와 스키마가 맞는지만 검사합니다. 앱 기동 시 Flyway가 자동으로 실행되며 별도 마이그레이션 단계는 없습니다. 이미 스키마가 있는 비어 있지 않은 DB는 `V1`로 baseline 처리하고 `V1__baseline.sql`을 건너뛰며, 빈 DB에서는 `V1`부터 적용합니다. 스키마를 바꾸려면 `V2__*.sql`처럼 버전을 올린 새 파일을 추가하세요.
+스키마는 Flyway가 관리합니다. 마이그레이션 SQL은 `backend/src/main/resources/db/migration/`에 두고(`V1__baseline.sql`), Hibernate는 `ddl-auto: validate`로 엔티티와 스키마가 맞는지만 검사합니다. 앱 기동 시 Flyway가 자동으로 실행되며 별도 마이그레이션 단계는 없습니다. 이미 스키마가 있는 비어 있지 않은 DB는 `V1`로 baseline 처리하고 `V1__baseline.sql`을 건너뛰며, 빈 DB에서는 `V1`부터 적용합니다. 스키마를 바꾸려면 `V2__*.sql`처럼 버전을 올린 새 파일을 추가하세요.
 
 ### AI 일정 생성 파이프라인
 
-`backend-spring/src/main/java/us/dateplanner/ai/step/`
+`backend/src/main/java/us/dateplanner/ai/step/`
 
 ```text
 ParseInputStep → ExtractIntentStep → SearchPlacesStep
@@ -235,7 +237,7 @@ ParseInputStep → ExtractIntentStep → SearchPlacesStep
 
 ### 지역 데이터와 alias 학습
 
-- `regions/regions.json`: 법정동 기반 지역 사전입니다. 빌드 시 클래스패스 리소스로 패키징되고(`build.gradle.kts`의 `processResources`, Docker 빌드에서는 `Dockerfile`의 `COPY`), 기동 시 스트리밍으로 읽어 메모리에 올립니다(약 2.1만 레코드).
+- `regions/regions.json`: 법정동 기반 지역 사전입니다(`backend/src/main/resources/regions/`). 원본은 `backend/data/*.csv`이고 `python3 backend/scripts/generate_regions.py`로 다시 만듭니다(`backfill_region_coords.py`는 좌표 보강). 클래스패스 리소스로 패키징되고 기동 시 스트리밍으로 읽어 메모리에 올립니다(약 2.1만 레코드).
 - 지역 스캔은 사전의 이름/alias를 최장 일치(trie) 방식으로 찾습니다.
 - 사전에 없는 지역 토큰은 Redis에 기록하고(30일 보관), 5회 이상 나오면 alias로 승격해 Redis에 저장합니다. 기동 시 승격된 alias를 다시 읽어옵니다. Redis가 없으면 이 학습 기능은 꺼집니다.
 
@@ -297,7 +299,7 @@ ParseInputStep → ExtractIntentStep → SearchPlacesStep
 
 ## 환경 변수
 
-배포 기준 예시는 `.env.production.template`, 테스트 기준 예시는 `.env.test.template`에 있습니다. 백엔드는 `backend-spring/src/main/resources/application.yml`의 `${KEY:기본값}` 형태로 환경변수를 읽으며, 기본값이 있는 항목은 선택입니다.
+배포 기준 예시는 `.env.production.template`, 테스트 기준 예시는 `.env.test.template`에 있습니다. 백엔드는 `backend/src/main/resources/application.yml`의 `${KEY:기본값}` 형태로 환경변수를 읽으며, 기본값이 있는 항목은 선택입니다.
 
 ### Backend
 
@@ -374,7 +376,7 @@ docker run -d --name ai-planner-db -p 5432:5432 \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=aiplanner postgres:16-alpine
 
 # backend
-cd backend-spring
+cd backend
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/aiplanner
 export JWT_SECRET=<32자 이상 임의 문자열>
 export OPENROUTER_API_KEY=<키>   # 일정 생성 시 필요
@@ -392,7 +394,7 @@ npm run dev                      # http://localhost:3000
 
 ### 데이터베이스 변경
 
-1. 엔티티를 수정하고, `backend-spring/src/main/resources/db/migration/`에 다음 버전의 SQL(`V2__설명.sql`)을 추가합니다.
+1. 엔티티를 수정하고, `backend/src/main/resources/db/migration/`에 다음 버전의 SQL(`V2__설명.sql`)을 추가합니다.
 2. `./gradlew bootRun` 또는 테스트를 실행하면 Flyway가 적용하고 Hibernate가 스키마를 검증합니다.
 3. 이미 적용된 마이그레이션 파일은 수정하지 않습니다.
 
@@ -400,7 +402,7 @@ npm run dev                      # http://localhost:3000
 
 ```bash
 # backend
-cd backend-spring
+cd backend
 ./gradlew test       # 단위/웹 계층/통합 테스트
 ./gradlew build      # 컴파일 + 테스트 + 실행 JAR 생성 (CI와 동일)
 
@@ -419,7 +421,7 @@ npm run build
 
 ### 이미지
 
-- 백엔드: `backend-spring/Dockerfile`. JDK 21 이미지에서 `bootJar`로 빌드하고(테스트는 CI에서 수행하므로 `-x test`), JRE 21 alpine 런타임에서 비루트 사용자(uid 1001)로 실행합니다. 포트 4000, `HEALTHCHECK`는 `GET /health`입니다.
+- 백엔드: `backend/Dockerfile`. JDK 21 이미지에서 `bootJar`로 빌드하고(테스트는 CI에서 수행하므로 `-x test`), JRE 21 alpine 런타임에서 비루트 사용자(uid 1001)로 실행합니다. 포트 4000, `HEALTHCHECK`는 `GET /health`입니다.
 - 풀어낸(app.jar + lib/) 레이아웃과 AppCDS 아카이브를 사용합니다. 아카이브가 없거나 맞지 않으면 JVM이 일반 클래스 로딩으로 폴백합니다.
 - 기본 `JAVA_OPTS`는 소형 인스턴스 기준입니다: `SerialGC`, `MaxRAMPercentage=45`, `-Xms32m -Xmn24m -Xss512k`, 메타스페이스/코드캐시/다이렉트 메모리 상한, `TieredStopAtLevel=1`, `ExitOnOutOfMemoryError`. 환경변수 `JAVA_OPTS`로 통째로 덮어쓸 수 있습니다.
 - 프론트엔드: `frontend/Dockerfile`(Node 22 alpine). `NEXT_PUBLIC_*`를 build arg로 받습니다.
@@ -432,43 +434,33 @@ npm run build
 | 구성 | 경로/컨테이너 |
 | --- | --- |
 | 운영 스택 | `/srv/apps/ai-planner` (`ai-planner-backend`, `ai-planner-frontend`) |
-| 테스트 스택 | `/srv/apps/ai-planner-test` (`ai-planner-backend-test`, `ai-planner-frontend-test`) |
+| 테스트 스택 | `/srv/apps/ai-planner-test` (`ai-planner-backend-test`, `ai-planner-frontend-test`). 평소 정지 상태이며 필요할 때만 수동 배포 |
 | DB | `ai-planner-postgres` 하나를 공유하고 DB만 분리 (`aiplanner`, `aiplanner_test`) |
 | Reverse proxy | `infra-nginx`. 설정 원본은 `infra/nginx-test-server-block.conf`, 서버 경로는 `/srv/infra/nginx/conf.d/` |
 | TLS | Let's Encrypt (certbot) |
 
-- 백엔드 Compose는 `infra/docker-compose.ai-planner.prod-spring.yml`(운영), `infra/docker-compose.ai-planner.test-spring.yml`(테스트)이며 `deploy-spring.yml`이 서버에 `compose.spring.yml`로 올립니다. 이미지는 `SPRING_BACKEND_IMAGE` 환경변수로 지정합니다.
-- 운영 백엔드 Compose는 `mem_limit: 320m`, `mem_reservation: 256m`, healthcheck `start_period: 30s`입니다. 한도 256MB 이하에서는 부하 시험 중 OOMKilled가 발생했습니다. 근거와 실측 수치는 `backend-spring/MEMORY.md`에 있습니다.
-- `infra/`의 Compose 파일에는 Redis 서비스와 `REDIS_*` 환경변수가 없습니다. 이 구성에서는 Redis 의존 기능(로그인 실패 잠금, 캡차 재사용 방지, 장소 검색 L2 캐시, alias 학습)이 꺼집니다.
-- 테스트 스택은 서버 메모리 때문에 평소 정지해 두고, 필요할 때만 `deploy-spring.yml`(`target=test`) 등으로 올립니다.
+- Compose 원본은 `infra/`에 있고 배포할 때 서버에 `compose.yml`로 동기화됩니다.
+- 서버가 t3.micro(RAM 916MB)라 운영 백엔드(약 250MB)와 test 백엔드+프론트(약 300MB)를 동시에 켜면 스왑이 폭주합니다. test 스택은 확인이 끝나면 내립니다.
+- 백엔드 컨테이너 메모리는 `mem_limit: 320m`, `mem_reservation: 256m`, healthcheck `start_period: 30s`를 권고합니다. 한도 256MB 이하에서는 부하 시험 중 OOMKilled가 발생했습니다. 근거와 실측 수치는 `backend/MEMORY.md`에 있습니다.
+- 현재 Compose에는 Redis 서비스와 `REDIS_*` 환경변수가 없습니다. 운영과 테스트 모두 Redis 의존 기능(로그인 실패 잠금, 캡차 재사용 방지, 장소 검색 L2 캐시, alias 학습)이 꺼진 상태입니다.
 
 ## GitHub Actions
 
 | 워크플로 | 트리거 | 역할 |
 | --- | --- | --- |
-| `ci-spring.yml` | PR (`backend-spring/**` 변경) | 백엔드 CI. JDK 21로 `./gradlew build`(Docker가 있는 러너에서 Testcontainers 실행) 후 Docker dry-run build. job 이름 `Spring Build & Test`, `Spring Docker Build` |
-| `ci.yml` | PR (`frontend/**`, `backend-spring/**` 등 변경) | 프론트엔드 CI(`Frontend CI`): typecheck, lint, Docker dry-run build |
-| `deploy-spring.yml` | 수동(`workflow_dispatch`) | 백엔드 배포(test/prod). 아래 설명 참고 |
-| `auto-tag.yml` | `main`으로 PR 머지 | 라벨 기반 SemVer 태그와 GitHub Release 생성 |
-| `release.yml` | `v*` 태그 push | GitHub Release 생성 (수동 태그용) |
+| `ci.yml` | PR | 변경 영역별 검사. 백엔드는 JDK 21 `./gradlew build`(Docker가 있는 러너에서 Testcontainers 실행)와 Docker dry-run build (`Backend CI`), 프론트엔드는 typecheck, lint, Docker dry-run build (`Frontend CI`) |
+| `canary.yml` | `canary` push | `:canary` 이미지 build/push만 수행. test 스택은 배포하지 않음 |
+| `deploy-test.yml` | 수동(`workflow_dispatch`) | test 스택 배포. 실행 전 메모리 경고를 출력하며, 확인이 끝나면 test 컨테이너를 내려야 함 |
+| `deploy.yml` | `main` push | `:latest`, `:<sha>` 이미지 build/push, DB 백업 후 운영 배포, 읽기 전용 스모크, 실패 시 직전 이미지로 자동 롤백 |
+| `rollback-prod.yml` | 수동(`workflow_dispatch`) | 운영 백엔드를 직전(또는 지정한) 이미지로 복구 |
+| `auto-tag.yml` | `main` PR 머지 | 라벨 기반 SemVer 태그와 GitHub Release 생성 |
 | `auto-assign.yml` | PR 생성 | assignee가 없으면 기본 지정 |
+| `release.yml` | `v*` 태그 push | GitHub Release 생성 (수동 태그용) |
 
-백엔드 배포 (`deploy-spring.yml`)
-
-- 자동 트리거가 없는 수동 워크플로입니다. 입력은 `target`(`test`|`prod`), `deploy`, `rollback`, `confirm`, `allow_compose_drift`입니다.
-- `deploy=false`(기본)면 `ghcr.io/<owner>/ai-planner-backend:spring-<sha>` 이미지를 빌드/푸시까지만 합니다.
-- `target=test`, `deploy=true`: test 서버의 백엔드 컨테이너를 `infra/docker-compose.ai-planner.test-spring.yml`로 교체하고 스모크 테스트(`.github/scripts/smoke-plan-generate.sh`)를 실행합니다. 중간에 실패하면 자동 복구합니다.
-- `target=prod`, `deploy=true`: 운영 백엔드를 `infra/docker-compose.ai-planner.prod-spring.yml`로 교체합니다. 사전 점검, DB 백업, 롤백용 이전 이미지 보존, 읽기 전용 스모크, 실패 시 자동 롤백 단계가 있으며(서버 측 단계는 `.github/scripts/prod-cutover.sh`), `deploy=true`/`rollback=true`이면 `confirm`에 워크플로가 요구하는 확인 문구를 정확히 입력해야 합니다.
-- `rollback=true`는 빌드/배포 없이 롤백만 수행합니다.
-- 절차와 서버 확인 항목은 `backend-spring/DEPLOY.md`를 참고하세요.
-
-CI와 프론트엔드 배포
-
-- 백엔드 테스트는 `ci-spring.yml`의 `./gradlew build`에서 실행됩니다. 프론트엔드 CI(`ci.yml`)는 단위 테스트 없이 typecheck/lint/빌드만 합니다.
-- `ci.yml`은 `backend-spring/**` 변경에도 실행되지만 `Frontend CI`는 `frontend/**` 변경이 없으면 검사 없이 통과합니다. `main` 보호 규칙의 필수 체크 이름은 `ci.yml`의 job 이름(`Backend CI`, `Frontend CI`)이라고 `ci-spring.yml`의 주석에 적혀 있습니다. 보호 규칙 설정 자체는 저장소 파일로 확인할 수 없습니다.
-- 프론트엔드 운영 배포(`deploy.yml`): `main`에 `frontend/**` 변경이 push되면 `ghcr.io/<owner>/ai-planner-frontend`의 `:latest`/`:<sha>` 이미지를 `NEXT_PUBLIC_*` build arg와 함께 빌드/푸시하고, EC2에서 해당 이미지를 pull 해 `frontend` 서비스를 재시작한 뒤 헬스체크를 합니다.
-- 프론트엔드 test 배포(`canary.yml` + `deploy-test.yml`): `canary`에 `frontend/**` 변경이 push되면 `:canary`/`:canary-<sha>` 이미지를 빌드해 test 스택에 배포합니다.
-- `backend-spring/**` 변경은 `deploy.yml`/`canary.yml`의 트리거 경로에 없으므로 push로 백엔드가 자동 배포되지 않습니다.
+- 이미지 태그: 운영 `:latest`, `:<sha>` / 테스트 `:canary`, `:canary-<sha>`
+- 운영 배포는 `ai-planner-backend:<sha>`로 이미지를 고정해 교체하고, 교체 전에 실행 중이던 이미지를 서버에 기록해 두었다가 실패 시 그 이미지로 되돌립니다. 이미지 정리는 `docker image prune -f`만 사용합니다.
+- 백엔드 테스트는 `ci.yml`의 `./gradlew build`에서 실행됩니다.
+- 배포 절차, 서버 준비, 롤백은 `backend/DEPLOY.md`를 참고하세요.
 - 배포 서버의 `.env`와 compose는 저장소 밖(서버)에 있으므로, 배포 후 env가 비었다면 서버 파일부터 확인하세요.
 
 ## 권장 개발 흐름
@@ -476,20 +468,21 @@ CI와 프론트엔드 배포
 1. `develop`에서 작업 브랜치를 만들고 커밋은 `feat:`, `fix:`, `docs:`, `chore:` 접두사를 사용합니다.
 2. 로컬에서 `./gradlew test`(백엔드), `npm run lint:check`와 `npx tsc --noEmit`(프론트엔드)을 통과시킵니다.
 3. DB 스키마를 바꿨다면 Flyway `V*__*.sql`을 함께 커밋하고, PR 본문에 환경변수/스키마 영향을 적습니다.
-4. `develop → canary` PR을 열고 CI가 통과하면 머지합니다. 백엔드 변경은 `deploy-spring.yml`(`target=test`)로 test 서버에 배포해 확인합니다(test 스택이 정지 상태면 먼저 올려야 합니다).
+4. `develop → canary` PR을 열고 CI가 통과하면 머지합니다. test 환경(`test.date-planner.us`)에서 동작을 확인합니다.
 5. 안정적이면 `canary → main` PR을 열고, 머지 전에 `release:patch|minor|major` 라벨을 하나 붙입니다.
-6. 머지 후 `Auto Tag Release`가 만든 태그와 GitHub Release를 확인하고, 백엔드 변경이 있으면 `deploy-spring.yml`(`target=prod`)로 운영에 배포합니다.
+6. `main` 배포 후 `Auto Tag Release`가 만든 태그와 GitHub Release를 확인합니다.
 
 PR 제목/본문/코멘트는 한국어로 작성합니다.
 
 ## 운영 메모
 
-- 컨테이너 메모리: JVM은 힙뿐 아니라 코드캐시/메타스페이스/스레드 스택이 추가로 필요합니다. 한도를 바꾸면 힙이 `MaxRAMPercentage=45`로 비례해 따라갑니다. 로컬 측정 기준 cgroup 사용량 최대는 약 271MB였고, 실제 인스턴스(t3.micro, x86_64)에서의 재측정이 필요합니다(`backend-spring/memtest/`).
-- 기동 시간: 로컬에서 약 3초였지만 소형 인스턴스에서는 더 길 수 있어 healthcheck `start_period`를 30초로 둡니다.
+- 컨테이너 메모리: JVM은 힙뿐 아니라 코드캐시/메타스페이스/스레드 스택이 추가로 필요합니다. 한도를 바꾸면 힙이 `MaxRAMPercentage=45`로 비례해 따라갑니다. 로컬 측정 기준 cgroup 사용량 최대는 약 271MB였고, 실제 인스턴스(t3.micro, x86_64)에서의 재측정이 필요합니다(`backend/memtest/`).
+- 기동 시간: 로컬에서 약 3초였지만 소형 인스턴스에서는 더 길 수 있어 healthcheck `start_period`를 30초로 둡니다. 배포 워크플로의 헬스 대기 시간이 그보다 짧으면 실패할 수 있습니다.
 - draft 저장소(20분)와 ApiBudget 카운터, Places L1 캐시는 인스턴스 메모리에 있습니다. 컨테이너를 재시작하면 draft는 사라지고, 백엔드를 여러 대로 늘리면 인스턴스끼리 공유되지 않습니다.
 - `POST /api/payment/webhook`은 인증과 서명 검증 없이 열려 있습니다. 웹훅 본문만 믿고 상태를 바꾸는 로직을 추가할 때는 서명 검증을 먼저 넣어야 합니다.
 - alias 복원은 Redis `KEYS alias:*`를 사용합니다. alias 키가 많이 늘어나면 `SCAN` 방식으로 바꿔야 합니다.
 - 테스트 서버의 `.env`는 `SCHEDULER_ENABLED=false`로 정리 스케줄러를 끕니다.
+- 관리자 계정 seed(`AdminSeedRunner`)는 기동 시 `SEED_*` 환경변수가 모두 있을 때만 동작하고, 이미 있는 계정은 건드리지 않습니다. 비밀번호를 바꾸려면 DB를 직접 수정해야 합니다.
 
 ## 트러블슈팅
 
@@ -507,15 +500,15 @@ PR 제목/본문/코멘트는 한국어로 작성합니다.
 | 관리자 Sentry/GA4가 비어 있음 | `SENTRY_AUTH_TOKEN`/`ORG`/`PROJECT`, `GA4_PROPERTY_ID`와 서비스 계정 파일 |
 | 로그인 실패 잠금/인증 코드 동작이 이상함 | `REDIS_HOST` 설정 여부(없으면 잠금 기능 없음, 인증 코드는 메모리 저장) |
 | 스케줄러가 중복 실행됨 | 테스트 환경의 `SCHEDULER_ENABLED=false` |
-| 컨테이너가 OOMKilled로 재시작됨 | `mem_limit`(권고 320m), `JAVA_OPTS`, `backend-spring/MEMORY.md` |
+| 컨테이너가 OOMKilled로 재시작됨 | `mem_limit`(권고 320m), `JAVA_OPTS`, `backend/MEMORY.md` |
 | 배포 후 env가 반영되지 않음 | 서버 `.env`, Compose `environment`/`env_file`, 빌드 시점 `NEXT_PUBLIC_*` |
 
 ## 관련 문서
 
 - [docs/release-versioning.md](./docs/release-versioning.md): 브랜치 역할, 릴리스 흐름, SemVer 정책
-- `backend-spring/MEMORY.md`: JVM/컨테이너 메모리 실측과 `JAVA_OPTS` 권고
-- `backend-spring/DEPLOY.md`: 이미지 빌드, test 서버 배포 절차, 서버 확인 항목
-- `backend-spring/memtest/README.md`: 메모리 측정 도구 사용법
+- `backend/MEMORY.md`: JVM/컨테이너 메모리 실측과 `JAVA_OPTS` 권고
+- `backend/DEPLOY.md`: 이미지 빌드, 운영/test 배포 절차, 서버 준비, 롤백
+- `backend/memtest/README.md`: 메모리 측정 도구 사용법
 - `AGENTS.md`: 저장소 작업 가이드라인
 
 ## 라이선스

@@ -1,0 +1,95 @@
+name: Rollback Prod Backend (manual only)
+
+# workflow_dispatch 전용. 자동 트리거를 추가하지 말 것.
+# prod 백엔드(ai-planner-backend)를 이전 이미지로 되돌린다. 배포/빌드는 하지 않는다(deploy.yml 이 담당).
+# - image_tag 비움: 마지막 deploy.yml 교체 직전에 실행 중이던 이미지(서버 /srv/apps/ai-planner/.prev-backend-image)로 복구
+# - image_tag 지정: ghcr.io/<owner>/ai-planner-backend:<image_tag> 로 복구 (예: 직전 배포의 <sha>)
+# NestJS 이미지(:nestjs-rollback)는 통합 compose(Spring 용)와 맞지 않아 이 워크플로로 되돌릴 수 없다. backend/DEPLOY.md 의 수동 절차 참고.
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: '복구할 이미지 태그(예: <sha>). 비우면 직전 배포 이미지'
+        type: string
+        default: ''
+      confirm:
+        description: '정확히 ROLLBACK-PROD 입력'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/ai-planner-backend
+
+# deploy.yml 과 같은 서버/컨테이너를 만지므로 동시에 돌지 않게 한다
+concurrency:
+  group: deploy-production-refs/heads/main
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Rollback prod backend
+    # main 외 ref 에서 실행한 수정본 워크플로가 prod 시크릿을 쓰지 못하게 막는다. production Environment 보호 규칙은 GitHub 설정.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Validate inputs
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "ROLLBACK-PROD" ]; then
+            echo "::error::confirm 이 정확히 ROLLBACK-PROD 여야 합니다. 실행하지 않고 중단합니다."
+            exit 1
+          fi
+          if [ "$IMAGE_TAG" = "nestjs-rollback" ]; then
+            echo "::error::nestjs-rollback 은 이 워크플로로 복구할 수 없습니다. backend/DEPLOY.md 의 NestJS 긴급 복구 절차를 따르세요."
+            exit 1
+          fi
+          case "$IMAGE_TAG" in
+            *[!A-Za-z0-9._-]*) echo "::error::image_tag 형식이 올바르지 않습니다."; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Upload deploy script
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
+          port: 22
+          source: .github/scripts/prod-deploy.sh
+          target: /tmp/
+          strip_components: 2
+          overwrite: true
+
+      - name: Roll back backend
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          ROLLBACK_IMAGE: ${{ inputs.image_tag != '' && format('{0}:{1}', env.IMAGE_BACKEND, inputs.image_tag) || '' }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
+          port: 22
+          timeout: 60s
+          command_timeout: 8m
+          envs: ROLLBACK_IMAGE,GHCR_USER,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            export ROLLBACK_IMAGE GHCR_USER GHCR_TOKEN
+            bash /tmp/prod-deploy.sh rollback
