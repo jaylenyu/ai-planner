@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
@@ -53,9 +53,16 @@ function decodeProviderEmail(token: string): string | null {
 
 function OAuthCompleteContent() {
   const searchParams = useSearchParams();
-  const token = searchParams.get("token") ?? "";
+  // 가입 토큰은 첫 렌더에서 상태로 옮기고 URL 에서는 지운다(effect). 새로고침하면 토큰이 없어 다시 시도해야 한다.
+  const [token] = useState(() => searchParams.get("token") ?? "");
   const provider = searchParams.get("provider") ?? "oauth";
   const providerName = PROVIDER_NAMES[provider] ?? provider;
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("token")) return;
+    url.searchParams.delete("token");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, []);
   const providerEmail = useMemo(() => decodeProviderEmail(token), [token]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
