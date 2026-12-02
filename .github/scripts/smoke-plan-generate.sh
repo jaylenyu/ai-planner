@@ -8,6 +8,7 @@
 #   PGUSER / PGDATABASE  미지정 시 백엔드 컨테이너의 DATABASE_URL에서 추출
 #   SMOKE_MODE=generate  (기본) plan/generate 를 호출하는 기존 동작 (test 용)
 #   SMOKE_MODE=readonly  읽기 전용 prod 스모크. plan/generate 및 로그 검사는 하지 않는다(DB 쓰기/외부 API 비용 방지).
+#                        DB 조회·JWT 서명(실사용자 토큰 위조)도 하지 않는다. 헬스/공개 GET/무인증 401 확인만 한다.
 #                        호스트에 curl 필요. 아래 환경변수는 readonly 에서만 사용:
 #     SMOKE_BASE_URL       대상 URL. 미지정 시 백엔드 컨테이너 IP 로 http://<ip>:4000 구성
 #     SMOKE_NETWORK        컨테이너 IP 를 읽을 네트워크 (기본 ai-planner_app-net)
@@ -43,9 +44,9 @@ smoke_expect() { # <label> <expected> <actual>
 
 http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" || true; }
 
-# readonly_checks <backend-container> <token>
+# readonly_checks <backend-container>   (토큰 없이 실행: JWT_SECRET 으로 사용자 토큰을 만들지 않는다)
 readonly_checks() {
-  local backend="$1" token="$2"
+  local backend="$1"
   local base="${SMOKE_BASE_URL:-}" net="${SMOKE_NETWORK:-ai-planner_app-net}"
   local origin="${SMOKE_PUBLIC_ORIGIN:-https://date-planner.us}"
   local ip body headers code loc got want_enc want_raw p
@@ -69,11 +70,10 @@ readonly_checks() {
     *) echo "[smoke] FAIL /api/version does not contain java: $body"; SMOKE_FAILS=$((SMOKE_FAILS + 1)) ;;
   esac
 
+  smoke_expect "GET /health" 200 "$(http_code "$base/health")"
   smoke_expect "GET /api/budget/limits" 200 "$(http_code "$base/api/budget/limits")"
   smoke_expect "GET /api/plan/list (no token)" 401 "$(http_code "$base/api/plan/list")"
   smoke_expect "GET /api/admin/summary (no token)" 401 "$(http_code "$base/api/admin/summary")"
-  smoke_expect "GET /api/plan/list (user token)" 200 "$(http_code -H "Authorization: Bearer $token" "$base/api/plan/list")"
-  smoke_expect "GET /api/subscription/status (user token)" 200 "$(http_code -H "Authorization: Bearer $token" "$base/api/subscription/status")"
 
   for p in google kakao naver; do
     headers=$(curl -s -o /dev/null -D - --max-time 20 "$base/api/auth/$p" | tr -d '\r' || true)
@@ -106,6 +106,22 @@ main() {
 
   start_ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
+  case "$mode" in
+    generate | readonly) ;;
+    *) echo "[smoke] FAIL: unknown SMOKE_MODE=$mode (generate|readonly)"; exit 1 ;;
+  esac
+
+  if [ "$mode" = "readonly" ]; then
+    readonly_checks "$backend"
+    return
+  fi
+
+  # generate 모드는 컨테이너의 JWT_SECRET 으로 DB 사용자 토큰을 만들어 쓰기 API 를 호출한다. prod 에서는 실행 금지.
+  case "$backend" in
+    *-test) ;;
+    *) echo "[smoke] FAIL: generate 모드는 test 컨테이너(*-test)에서만 실행한다 (got: $backend). prod 는 SMOKE_MODE=readonly"; exit 1 ;;
+  esac
+
   db_url=$(docker exec "$backend" printenv DATABASE_URL 2>/dev/null || true)
   pguser="${PGUSER:-$(printf '%s' "$db_url" | sed -E 's#^[a-z]+://([^:/@]+).*#\1#')}"
   pgdb="${PGDATABASE:-$(printf '%s' "$db_url" | sed -E 's#^.*/([^/?]+)(\?.*)?$#\1#')}"
@@ -114,21 +130,9 @@ main() {
     exit 1
   fi
 
-  case "$mode" in
-    generate | readonly) ;;
-    *) echo "[smoke] FAIL: unknown SMOKE_MODE=$mode (generate|readonly)"; exit 1 ;;
-  esac
-
   user_query='SELECT id, email FROM "User" WHERE email IS NOT NULL LIMIT 1'
-  if [ "$mode" = "readonly" ]; then
-    user_query='SELECT id, email FROM "User" WHERE email IS NOT NULL AND "deletedAt" IS NULL AND "isSuspended" = false LIMIT 1'
-  fi
   row=$(docker exec "$postgres" psql -U "$pguser" -d "$pgdb" -At -F '|' -c "$user_query" | head -n1)
   if [ -z "$row" ]; then
-    if [ "$mode" = "readonly" ]; then
-      echo "[smoke] FAIL: no usable user in DB for readonly smoke"
-      exit 1
-    fi
     echo "[smoke] No users in DB — skipping smoke test"
     exit 0
   fi
@@ -141,11 +145,6 @@ main() {
     exit 1
   fi
   token=$(sign_jwt "$secret" "$user_id" "$email")
-
-  if [ "$mode" = "readonly" ]; then
-    readonly_checks "$backend" "$token"
-    return
-  fi
 
   # busybox wget은 HTTP 4xx/5xx에서 non-zero 종료한다
   docker exec "$backend" wget -q -O /dev/null -T 120 \

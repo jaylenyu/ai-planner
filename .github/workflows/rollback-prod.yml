@@ -17,6 +17,9 @@ on:
         type: string
         default: ''
 
+permissions:
+  contents: read
+
 env:
   IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/ai-planner-backend
 
@@ -28,7 +31,10 @@ concurrency:
 jobs:
   rollback:
     name: Rollback prod backend
+    # main 외 ref 에서 실행한 수정본 워크플로가 prod 시크릿을 쓰지 못하게 막는다. production Environment 보호 규칙은 GitHub 설정.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: production
     permissions:
       contents: read
       packages: read
@@ -51,14 +57,17 @@ jobs:
             *[!A-Za-z0-9._-]*) echo "::error::image_tag 형식이 올바르지 않습니다."; exit 1 ;;
           esac
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Upload deploy script
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           source: .github/scripts/prod-deploy.sh
           target: /tmp/
@@ -66,7 +75,7 @@ jobs:
           overwrite: true
 
       - name: Roll back backend
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         env:
           ROLLBACK_IMAGE: ${{ inputs.image_tag != '' && format('{0}:{1}', env.IMAGE_BACKEND, inputs.image_tag) || '' }}
           GHCR_USER: ${{ github.actor }}
@@ -75,6 +84,7 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 8m

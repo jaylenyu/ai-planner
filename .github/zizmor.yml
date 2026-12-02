@@ -1,0 +1,15 @@
+# zizmor 설정. 실행: zizmor .github/workflows
+rules:
+  dangerous-triggers:
+    ignore:
+      # PR 코드를 체크아웃/실행하지 않는다. gh CLI 로 assignee 만 추가한다(PR 제목 등은 env 로만 사용).
+      - auto-assign.yml
+      # main 을 체크아웃하고 PR 메타데이터(라벨/번호/제목)만 env 로 읽는다. PR 코드는 실행하지 않는다.
+      - auto-tag.yml
+  artipacked:
+    ignore:
+      # git push 로 태그를 만들어야 해서 자격 증명 유지가 필요하다. job 권한은 contents: write 로 최소화함.
+      - auto-tag.yml
+  superfluous-actions:
+    ignore:
+      - release.yml

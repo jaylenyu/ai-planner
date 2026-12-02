@@ -5,8 +5,7 @@ on:
     types: [closed]
 
 permissions:
-  contents: write
-  pull-requests: read
+  contents: read
 
 concurrency:
   group: auto-tag-main
@@ -19,9 +18,12 @@ jobs:
       github.event.pull_request.merged == true &&
       github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
     steps:
       - name: Checkout main with tags
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
           fetch-depth: 0
@@ -124,13 +126,19 @@ jobs:
 
       - name: Summarize tag result
         if: always()
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BUMP: ${{ steps.bump.outputs.bump || 'none' }}
+          LATEST_TAG: ${{ steps.bump.outputs.latest_tag || 'n/a' }}
+          NEXT_TAG: ${{ steps.bump.outputs.next_tag || 'none' }}
+          SKIPPED: ${{ steps.bump.outputs.skip || 'false' }}
         run: |
           {
             echo "## Auto Tag Result"
             echo ""
-            echo "- PR: #${{ github.event.pull_request.number }}"
-            echo "- Label bump: ${{ steps.bump.outputs.bump || 'none' }}"
-            echo "- Previous tag: ${{ steps.bump.outputs.latest_tag || 'n/a' }}"
-            echo "- New tag: ${{ steps.bump.outputs.next_tag || 'none' }}"
-            echo "- Skipped: ${{ steps.bump.outputs.skip || 'false' }}"
+            echo "- PR: #$PR_NUMBER"
+            echo "- Label bump: $BUMP"
+            echo "- Previous tag: $LATEST_TAG"
+            echo "- New tag: $NEXT_TAG"
+            echo "- Skipped: $SKIPPED"
           } >> "$GITHUB_STEP_SUMMARY"
