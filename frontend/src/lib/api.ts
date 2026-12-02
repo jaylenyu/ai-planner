@@ -34,6 +34,12 @@ const browserApiBaseUrl = '/api';
 export const API_BASE_URL =
   typeof window === 'undefined' ? absoluteApiBaseUrl : browserApiBaseUrl;
 
+/**
+ * 화면에 렌더링하는 링크(href)용 기준 경로. API_BASE_URL 은 서버/클라이언트 값이 달라
+ * href 에 쓰면 하이드레이션 불일치가 생기므로, 양쪽 동일한 same-origin 경로를 쓴다(next.config rewrites 가 백엔드로 넘긴다).
+ */
+export const API_LINK_BASE_URL = browserApiBaseUrl;
+
 export class ApiError extends Error {
   status: number;
   payload?: unknown;
@@ -79,6 +85,14 @@ async function tryRefresh(auth: AuthAdapter): Promise<boolean> {
   }
 }
 
+/** 429 + Retry-After(초) 이면 안내 문구 뒤에 '약 N분 뒤 다시 시도' 를 덧붙인다. */
+function withRetryAfter(message: string, res: Response): string {
+  if (res.status !== 429) return message;
+  const seconds = Number(res.headers.get('Retry-After'));
+  if (!Number.isFinite(seconds) || seconds <= 0) return message;
+  return `${message} (약 ${Math.ceil(seconds / 60)}분 뒤 다시 시도해주세요.)`;
+}
+
 async function requestRaw<T>(
   path: string,
   options: RequestInit = {},
@@ -103,7 +117,7 @@ async function requestRaw<T>(
         message = text;
       }
     }
-    throw new ApiError(message, res.status, payload);
+    throw new ApiError(withRetryAfter(message, res), res.status, payload);
   }
 
   if (res.status === 204 || res.status === 205) {
@@ -141,7 +155,7 @@ async function requestAppRaw<T>(
         message = text;
       }
     }
-    throw new ApiError(message, res.status, payload);
+    throw new ApiError(withRetryAfter(message, res), res.status, payload);
   }
 
   if (res.status === 204 || res.status === 205) {
@@ -196,7 +210,7 @@ async function requestWithAuth<T>(
         message = text;
       }
     }
-    throw new ApiError(message, res.status, payload);
+    throw new ApiError(withRetryAfter(message, res), res.status, payload);
   }
 
   if (res.status === 204 || res.status === 205) {
@@ -462,8 +476,12 @@ export async function updateNickname(nickname: string): Promise<{ access_token: 
   return api.patch<{ access_token: string; refresh_token: string }>('/auth/nickname', { nickname });
 }
 
-export async function updateEmail(email: string): Promise<{ access_token: string; refresh_token: string }> {
-  return api.patch<{ access_token: string; refresh_token: string }>('/auth/email', { email });
+export async function updateEmail(data: {
+  email: string;
+  currentPassword?: string;
+  verifyToken?: string;
+}): Promise<{ access_token: string; refresh_token: string }> {
+  return api.patch<{ access_token: string; refresh_token: string }>('/auth/email', data);
 }
 
 export async function changePassword(data: {

@@ -1,8 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { PrimaryButton } from "../custom/primary-button";
+import { CreditCard, Landmark, Smartphone } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { RadioCardGroup } from "@/components/ui/radio-card";
 
 interface TossPaymentInstance {
   requestPayment: (options: {
@@ -36,28 +38,19 @@ const PAYMENT_METHODS: {
   {
     key: "CARD",
     label: "카드",
-    icon: <span className="text-xl">💳</span>,
+    icon: <CreditCard aria-hidden="true" className="size-5" />,
     config: { method: "CARD" },
   },
   {
     key: "TRANSFER",
     label: "토스 계좌이체",
-    icon: (
-      <Image
-        src="https://static.toss.im/tds/favicon/favicon.ico"
-        alt=""
-        width={20}
-        height={20}
-        className="h-5 w-5 rounded"
-        unoptimized
-      />
-    ),
+    icon: <Landmark aria-hidden="true" className="size-5" />,
     config: { method: "TRANSFER" },
   },
   {
     key: "MOBILE_PHONE",
     label: "휴대폰",
-    icon: <span className="text-xl">📱</span>,
+    icon: <Smartphone aria-hidden="true" className="size-5" />,
     config: { method: "MOBILE_PHONE" },
   },
 ];
@@ -186,61 +179,42 @@ export function TossPaymentWidget({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="grid gap-4">
       {/* 결제 수단 선택 */}
-      <div className="grid grid-cols-3 gap-2">
-        {PAYMENT_METHODS.map((m) => (
-          <button
-            key={m.key}
-            type="button"
-            onClick={() => {
-              setMethod(m.key);
-              setError(null);
-              onExternalErrorClear?.();
-            }}
-            className={`flex flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-3 text-xs font-medium transition-colors ${
-              method === m.key
-                ? "border-orange-300 bg-orange-50 text-orange-700"
-                : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
-            }`}
-          >
-            <span className="flex h-5 w-5 items-center justify-center">
-              {m.icon}
-            </span>
-            {m.label}
-          </button>
-        ))}
-      </div>
+      <RadioCardGroup
+        legend="결제 수단"
+        name="payment-method"
+        columns={1}
+        value={method}
+        onValueChange={(v) => {
+          setMethod(v as MethodKey);
+          setError(null);
+          onExternalErrorClear?.();
+        }}
+        options={PAYMENT_METHODS.map((m) => ({ value: m.key, label: m.label, icon: m.icon }))}
+      />
 
       {/* 금액 */}
-      <div className="flex items-center justify-between rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm">
-        <span className="text-stone-600">월 구독료</span>
-        <span className="font-bold text-stone-900">
-          {amount.toLocaleString()}원
-        </span>
+      <div className="flex items-center justify-between rounded-md border-(length:--bw) border-border bg-surface-2 px-4 py-3 text-body">
+        <span className="text-fg-muted">월 구독료</span>
+        <span className="tnum font-extrabold">{amount.toLocaleString()}원</span>
       </div>
 
-      <div className="relative pt-2 pb-6">
-        {error && (
-          <div className="pointer-events-none absolute inset-x-0 -top-3 flex items-center justify-center text-center text-sm text-red-600">
-            <span>{error}</span>
-          </div>
-        )}
+      {error && <Alert variant="bad">{error}</Alert>}
 
-        <PrimaryButton
-          type="button"
-          variant="brand"
-          className="w-full"
-          disabled={!ready || paying}
-          onClick={() => void handlePay()}
-        >
-          {paying
-            ? "결제 중..."
-            : !ready
-              ? "준비 중..."
-              : `${PAYMENT_METHODS.find((m) => m.key === method)?.label}로 결제하기`}
-        </PrimaryButton>
-      </div>
+      <Button
+        type="button"
+        size="lg"
+        className="w-full"
+        disabled={!ready || paying}
+        onClick={() => void handlePay()}
+      >
+        {paying
+          ? "결제 중..."
+          : !ready
+            ? "준비 중..."
+            : `${PAYMENT_METHODS.find((m) => m.key === method)?.label}로 결제하기`}
+      </Button>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   verifyAdminAccessToken,
 } from "@/lib/server/admin-session";
 import { getBackendInternalUrl } from "@/lib/server/api-url";
+import { rejectUntrustedOrigin } from "@/lib/server/origin-check";
 
 export const runtime = "nodejs";
 
@@ -40,15 +41,35 @@ async function refreshAdminSession(refreshToken: string | undefined) {
   return data;
 }
 
+// 세그먼트 허용 문자. `.`/`..`, 빈 값, `/`, `\\`, 제어문자, 퍼센트 인코딩 잔여물은 모두 여기서 걸러진다.
+const SAFE_SEGMENT = /^[A-Za-z0-9_~-]+(?:\.[A-Za-z0-9_~-]+)*$/;
+// 원본 경로에 인코딩된 점/슬래시/역슬래시/NUL 이 있으면 라우터가 디코딩한 값과 무관하게 거부한다.
+const ENCODED_TRAVERSAL = /%(?:2e|2f|5c|00)/i;
+
+function buildAdminTarget(request: NextRequest, path: string[]) {
+  if (path.length === 0 || ENCODED_TRAVERSAL.test(request.nextUrl.pathname)) {
+    return null;
+  }
+  if (!path.every((segment) => SAFE_SEGMENT.test(segment))) {
+    return null;
+  }
+
+  const base = new URL(`${getBackendInternalUrl()}/admin/`);
+  const target = new URL(path.join("/"), base);
+  // 최종 확인: 같은 오리진이고 pathname 이 백엔드 admin 접두 아래여야 한다.
+  if (target.origin !== base.origin || !target.pathname.startsWith(base.pathname)) {
+    return null;
+  }
+  target.search = request.nextUrl.search;
+  return target;
+}
+
 async function forwardAdminRequest(
   request: NextRequest,
-  path: string[],
+  target: URL,
   accessToken: string,
   body: string | undefined,
 ) {
-  const backendUrl = getBackendInternalUrl();
-  const target = new URL(`${backendUrl}/admin/${path.join("/")}`);
-  target.search = request.nextUrl.search;
 
   return fetch(target, {
     method: request.method,
@@ -62,6 +83,17 @@ async function forwardAdminRequest(
 }
 
 async function handle(request: NextRequest, params: { path: string[] }) {
+  const untrusted = rejectUntrustedOrigin(request);
+  if (untrusted) return untrusted;
+
+  const target = buildAdminTarget(request, params.path);
+  if (!target) {
+    return NextResponse.json(
+      { message: "잘못된 요청 경로입니다." },
+      { status: 400 },
+    );
+  }
+
   const cookieStore = await cookies();
   const accessToken = cookieStore.get(ADMIN_ACCESS_COOKIE)?.value;
   const refreshToken = cookieStore.get(ADMIN_REFRESH_COOKIE)?.value;
@@ -96,7 +128,7 @@ async function handle(request: NextRequest, params: { path: string[] }) {
 
   let response = await forwardAdminRequest(
     request,
-    params.path,
+    target,
     tokenForRequest,
     body,
   );
@@ -123,7 +155,7 @@ async function handle(request: NextRequest, params: { path: string[] }) {
 
     response = await forwardAdminRequest(
       request,
-      params.path,
+      target,
       refreshedTokens.access_token,
       body,
     );

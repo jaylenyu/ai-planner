@@ -3,9 +3,13 @@
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Spinner } from "@/components/custom/Spinner";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, Input } from "@/components/ui/field";
 import { AppLogo } from "@/components/custom/AppLogo";
 import { authApi } from "@/lib/api";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 function AdminLoginContent() {
   const searchParams = useSearchParams();
@@ -16,11 +20,7 @@ function AdminLoginContent() {
   const [error, setError] = useState<string | null>(null);
   const publicLoginEnabled =
     process.env.NEXT_PUBLIC_ADMIN_PUBLIC_LOGIN_ENABLED === "true";
-  const rawRedirect = searchParams.get("redirect") ?? "";
-  const redirectPath =
-    rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
-      ? rawRedirect
-      : "/admin/board";
+  const redirectPath = safeRedirectPath(searchParams.get("redirect"), "/admin/board");
 
   useEffect(() => {
     localStorage.removeItem("ai_planner_admin_token");
@@ -65,89 +65,64 @@ function AdminLoginContent() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--background)] px-4 py-10">
+    <div data-density="compact" className="flex min-h-screen items-center justify-center bg-bg px-4 py-10 text-fg">
       <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
+        <div className="mb-6 text-center">
           <AppLogo size="lg" className="justify-center" />
-          <p className="mt-2 text-sm text-stone-500">
-            관리자 전용 로그인입니다.
-          </p>
+          <p className="mt-2 text-cell text-fg-muted">관리자 전용 로그인입니다.</p>
         </div>
 
-        <div className="rounded-3xl border border-stone-200 bg-white p-8 shadow-xl shadow-stone-200/50">
-          <h1 className="mb-6 text-xl font-bold text-stone-900">Admin Login</h1>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-stone-700">
-                이메일
-              </label>
-              <input
+        <Card className="p-6">
+          <h1 className="mb-5 text-[1.25rem]">Admin Login</h1>
+          <form onSubmit={handleSubmit} className="grid gap-4">
+            <Field label="이메일">
+              <Input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full rounded-2xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-sm text-stone-800 outline-none focus:border-orange-300 focus:bg-white focus:ring-4 focus:ring-orange-100"
+                autoComplete="username"
               />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-stone-700">
-                비밀번호
-              </label>
-              <input
+            </Field>
+            <Field label="비밀번호">
+              <Input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full rounded-2xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-sm text-stone-800 outline-none focus:border-orange-300 focus:bg-white focus:ring-4 focus:ring-orange-100"
+                autoComplete="current-password"
               />
-            </div>
+            </Field>
 
-            {error ? (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-                {error}
-              </div>
-            ) : null}
+            {error ? <Alert variant="bad">{error}</Alert> : null}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className={`flex w-full items-center justify-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium shadow-sm transition-all duration-200 ${
-                loading
-                  ? "bg-gradient-to-br from-orange-400 to-pink-400 text-white opacity-70 cursor-not-allowed"
-                  : "bg-gradient-to-br from-orange-500 to-pink-500 text-white hover:shadow-lg hover:from-orange-600 hover:to-pink-600 active:opacity-95"
-              }`}
-            >
-              {loading ? (
-                <>
-                  <Spinner size="sm" />
-                  <span>로그인 중...</span>
-                </>
-              ) : (
-                "관리자 로그인"
-              )}
-            </button>
+            <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
+              {loading ? '로그인 중...' : '관리자 로그인'}
+            </Button>
           </form>
           {publicLoginEnabled ? (
-            <div className="mt-4 border-t border-stone-100 pt-4">
-              <button
+            <div className="mt-4 border-t border-border pt-4">
+              <Button
                 type="button"
+                variant="ghost"
+                size="md"
                 onClick={handlePublicLogin}
                 disabled={publicLoading || loading}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm font-medium text-stone-700 transition-all hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+                loading={publicLoading}
+                className="w-full"
               >
-                {publicLoading ? <Spinner size="sm" /> : null}
                 publicadmin 계정으로 로그인
-              </button>
+              </Button>
             </div>
           ) : null}
-          <p className="mt-3 text-center text-xs text-stone-500">
+          <p className="mt-4 text-center text-caption text-fg-muted">
             일반 계정은{" "}
-            <Link href="/login" className="font-semibold text-orange-600">
+            <Link href="/login" className="font-bold text-brand-700 underline underline-offset-2">
               일반 로그인
             </Link>
             을 사용하세요.
           </p>
-        </div>
+        </Card>
       </div>
     </div>
   );

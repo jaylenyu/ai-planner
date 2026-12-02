@@ -5,7 +5,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { api } from '../../../lib/api';
-import { AppLogo } from '@/components/custom/AppLogo';
+import { AuthHeading, AuthHeroIcon, authLinkClass } from '@/components/auth/AuthShell';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/field';
+import { Skeleton } from '@/components/ui/skeleton';
 
 function ResetPasswordForm() {
   const [password, setPassword] = useState('');
@@ -21,6 +25,10 @@ function ResetPasswordForm() {
     e.preventDefault();
     if (password !== confirm) {
       setError('비밀번호가 일치하지 않습니다.');
+      return;
+    }
+    if (password.length < 8 || password.length > 32) {
+      setError('비밀번호는 8~32자로 입력해주세요.');
       return;
     }
     if (!token) {
@@ -40,83 +48,72 @@ function ResetPasswordForm() {
     }
   };
 
+  if (done) {
+    return (
+      <div className="grid justify-items-center gap-4 text-center">
+        <AuthHeroIcon tone="success">
+          <Check />
+        </AuthHeroIcon>
+        <h1 className="text-[1.5rem] font-extrabold tracking-tight">비밀번호가 변경되었습니다</h1>
+        <p className="text-[0.9375rem] text-fg-muted">보안을 위해 모든 기기에서 로그아웃되었어요. 새 비밀번호로 다시 로그인해주세요.</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="rounded-3xl bg-white p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
-      {done ? (
-        <div className="text-center py-4">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-50">
-            <Check className="h-7 w-7 text-green-500" aria-hidden="true" />
-          </div>
-          <h2 className="text-lg font-bold text-stone-900 mb-2">비밀번호가 변경되었습니다</h2>
-          <p className="text-sm text-stone-500">로그인 페이지로 이동합니다...</p>
-        </div>
-      ) : (
-        <>
-          <h1 className="mb-2 text-xl font-bold text-stone-900">새 비밀번호 설정</h1>
-          <p className="mb-6 text-sm text-stone-500">새로 사용할 비밀번호를 입력하세요.</p>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-stone-700">새 비밀번호</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="6자 이상 입력하세요"
-                minLength={6}
-                required
-                className="w-full rounded-2xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-sm text-stone-800 placeholder-stone-400 outline-none focus:bg-white focus:border-orange-300 focus:ring-4 focus:ring-orange-100 transition-all duration-300"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-stone-700">비밀번호 확인</label>
-              <input
-                type="password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                placeholder="비밀번호를 다시 입력하세요"
-                required
-                className="w-full rounded-2xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-sm text-stone-800 placeholder-stone-400 outline-none focus:bg-white focus:border-orange-300 focus:ring-4 focus:ring-orange-100 transition-all duration-300"
-              />
-            </div>
-            {error && (
-              <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600">
-                {error}
-              </div>
-            )}
-            <button
-              type="submit"
-              disabled={loading}
-              className={`flex w-full items-center justify-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium shadow-sm transition-all duration-200 ${
-                loading
-                  ? 'bg-gradient-to-br from-orange-400 to-pink-400 text-white opacity-70 cursor-not-allowed'
-                  : 'bg-gradient-to-br from-orange-500 to-pink-500 text-white hover:shadow-lg hover:from-orange-600 hover:to-pink-600 active:opacity-95'
-              }`}
-            >
-              {loading ? '변경 중...' : '비밀번호 변경'}
-            </button>
-          </form>
-        </>
-      )}
-    </div>
+    <>
+      <AuthHeading title="새 비밀번호 설정" description="새로 사용할 비밀번호를 입력하세요." />
+      <form onSubmit={handleSubmit} className="grid gap-5">
+        <Field label="새 비밀번호">
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="8~32자"
+            minLength={8}
+            maxLength={32}
+            required
+          />
+        </Field>
+        <Field label="비밀번호 확인">
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            placeholder="비밀번호를 다시 입력하세요"
+            required
+          />
+        </Field>
+        {error && <Alert variant="bad">{error}</Alert>}
+        <Button type="submit" size="lg" loading={loading} className="w-full">
+          {loading ? '변경 중...' : '비밀번호 변경'}
+        </Button>
+      </form>
+    </>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center hero-pattern">
-      <div className="w-full max-w-md mx-4 animate-fade-in-up">
-        <div className="text-center mb-8">
-          <AppLogo size="lg" href="/login" className="justify-center" />
-        </div>
-        <Suspense fallback={<div className="rounded-3xl bg-white p-8 text-center text-sm text-stone-400">로딩 중...</div>}>
-          <ResetPasswordForm />
-        </Suspense>
-        <p className="mt-6 text-center text-sm text-stone-500">
-          <Link href="/login" className="font-semibold text-orange-600 hover:text-orange-700 underline underline-offset-2 transition-colors">
-            로그인으로 돌아가기
-          </Link>
-        </p>
-      </div>
-    </div>
+    <>
+      <Suspense
+        fallback={
+          <div role="status" aria-label="불러오는 중" className="grid gap-3">
+            <Skeleton className="h-8 w-1/2" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+          </div>
+        }
+      >
+        <ResetPasswordForm />
+      </Suspense>
+      <p className="mt-6 text-center text-[0.9375rem]">
+        <Link href="/login" className={authLinkClass}>
+          로그인으로 돌아가기
+        </Link>
+      </p>
+    </>
   );
 }

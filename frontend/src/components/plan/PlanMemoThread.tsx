@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { PrimaryButton } from '@/components/custom/primary-button';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/field';
 import type { PlanMemo } from '@/lib/types';
 
 interface PlanMemoThreadProps {
@@ -25,36 +26,39 @@ export function PlanMemoThread({
     <div className="space-y-4">
       <div className="space-y-3">
         {memos.length === 0 ? (
-          <div className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-5 text-sm text-stone-500">
+          <div className="rounded-2xl border border-border bg-surface-2 px-4 py-5 text-sm text-fg-muted">
             아직 메모가 없습니다.
           </div>
         ) : (
           memos.map((memo) => (
             <div
               key={memo.id}
-              className="rounded-2xl border border-stone-200 bg-white px-4 py-3"
+              className="rounded-2xl border border-border bg-surface px-4 py-3"
             >
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-stone-900">
+                  <p className="text-sm font-semibold text-fg">
                     {memo.author.nickname}
                   </p>
-                  <p className="mt-0.5 text-xs text-stone-400">
+                  <p className="mt-0.5 text-xs text-fg-muted">
                     {new Date(memo.createdAt).toLocaleString('ko-KR')}
                   </p>
                 </div>
                 {memo.author.id === currentUserId && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
                     onClick={() => void onDelete(memo.id)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                    className="border-transparent text-fg-muted hover:bg-danger-bg hover:text-danger"
                     aria-label="메모 삭제"
                   >
-                    <X className="h-4 w-4" />
-                  </button>
+                    <X aria-hidden="true" className="size-4" />
+                  </Button>
                 )}
               </div>
-              <p className="mt-2 text-sm leading-6 text-stone-700">
+              <p className="mt-2 text-sm leading-6 text-fg">
                 {memo.content}
               </p>
             </div>
@@ -63,16 +67,15 @@ export function PlanMemoThread({
       </div>
 
       <div className="space-y-2">
-        <textarea
+        <Textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
           rows={3}
+          aria-label="메모 작성"
           placeholder="메모를 남겨보세요"
-          className="w-full rounded-2xl border border-stone-200 px-4 py-3 text-sm"
         />
-        <PrimaryButton
+        <Button
           type="button"
-          variant="brand"
           size="sm"
           loading={saving}
           disabled={!content.trim()}
@@ -89,7 +92,7 @@ export function PlanMemoThread({
           }}
         >
           메모 추가
-        </PrimaryButton>
+        </Button>
       </div>
     </div>
   );

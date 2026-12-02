@@ -29,6 +29,7 @@ export function usePlanList(initialScope?: PlanListScope) {
   return {
     plans: query.data ?? [],
     loading: loading || query.isLoading,
+    error: query.isError,
     refetch: query.refetch,
     categoryId,
     setCategoryId,

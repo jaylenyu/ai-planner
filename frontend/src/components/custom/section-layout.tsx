@@ -7,17 +7,15 @@ interface SectionLayoutProps {
   heading?: React.ReactNode;
   subheading?: string;
   align?: 'left' | 'center';
-  background?: 'white' | 'alt' | 'brand-tint' | 'dark';
+  background?: 'white' | 'alt';
   className?: string;
   headingClassName?: string;
   children?: React.ReactNode;
 }
 
 const bgMap: Record<NonNullable<SectionLayoutProps['background']>, string> = {
-  white: 'bg-[var(--surface-elevated)]',
-  alt: 'bg-section-alt',
-  'brand-tint': 'bg-section-brand-tint',
-  dark: 'bg-[#040306] text-white',
+  white: 'bg-surface',
+  alt: 'bg-surface-2',
 };
 
 export function SectionLayout({
@@ -36,25 +34,24 @@ export function SectionLayout({
   return (
     <section
       id={id}
-      className={cn('py-[var(--space-section)]', bgMap[background], className)}
+      className={cn('py-[clamp(3.5rem,6vw,6rem)]', bgMap[background], className)}
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         {(eyebrow || heading || subheading) && (
           <div
             className={cn(
-              'mb-[var(--space-section-inner)]',
+              'mb-[clamp(2rem,4vw,3.5rem)]',
               isCenter ? 'text-center' : 'text-left',
             )}
           >
-            {eyebrow && <p className="label-eyebrow mb-3">{eyebrow}</p>}
+            {eyebrow && <p className="mb-3 text-label font-bold uppercase tracking-[0.14em] text-brand-700">{eyebrow}</p>}
             {heading && (
               <h2
                 className={cn(
-                  'text-balance font-extrabold tracking-tight leading-[1.1]',
+                  'text-balance text-h2 font-extrabold',
                   isCenter && 'mx-auto max-w-3xl',
                   headingClassName,
                 )}
-                style={{ fontSize: 'var(--font-size-h2)', color: 'var(--text-primary)' }}
               >
                 {heading}
               </h2>
@@ -62,10 +59,9 @@ export function SectionLayout({
             {subheading && (
               <p
                 className={cn(
-                  'mt-4 leading-relaxed',
+                  'mt-3 leading-relaxed text-balance text-fg-muted',
                   isCenter ? 'mx-auto max-w-2xl' : 'max-w-2xl',
                 )}
-                style={{ color: 'var(--text-secondary)' }}
               >
                 {subheading}
               </p>
