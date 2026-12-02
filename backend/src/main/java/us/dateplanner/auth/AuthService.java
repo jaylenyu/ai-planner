@@ -48,6 +48,7 @@ import us.dateplanner.repository.OAuthLoginCodeRepository;
 import us.dateplanner.repository.PasswordResetTokenRepository;
 import us.dateplanner.repository.RefreshTokenRepository;
 import us.dateplanner.security.JwtService;
+import us.dateplanner.shared.captcha.TurnstileService;
 import us.dateplanner.shared.redis.RedisService;
 
 /** Port of auth/auth.service.ts. Every repository call is its own transaction, like the Prisma calls. */
@@ -56,8 +57,6 @@ public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
-    static final int LOGIN_FAIL_TTL = 600; // 10분
-    static final int MAX_LOGIN_FAILS = 5;
     static final int CODE_TTL = 300; // 5분 (password_setup)
     static final int RESEND_COOLDOWN = 60; // 1분
     static final int MAX_ATTEMPTS = 5;
@@ -66,7 +65,6 @@ public class AuthService {
     private static final String BAD_CREDENTIALS = "이메일 또는 비밀번호가 올바르지 않습니다.";
     private static final String SUSPENDED = "정지되었거나 탈퇴한 계정입니다.";
     private static final String NO_USER = "사용자를 찾을 수 없습니다.";
-    private static final String NO_STORE = "인증코드 저장소가 구성되지 않아 인증을 진행할 수 없습니다.";
     private static final String ATTEMPTS_EXCEEDED = "인증 시도 횟수가 초과되었습니다. 인증코드를 다시 요청해주세요.";
     private static final String ALREADY_SET = "이미 비밀번호가 설정된 계정입니다.";
     private static final String NEED_EMAIL = "비밀번호 설정을 위해 먼저 이메일을 등록해주세요.";
@@ -90,7 +88,11 @@ public class AuthService {
     private final EmailVerificationService emailVerification;
     private final OAuthAccountService oauthAccounts;
     private final ObjectProvider<UserSubscriptionCanceller> subscriptionCanceller;
+    private final LoginThrottle throttle;
+    private final TurnstileService turnstile;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(10);
+    /** Compared against when the account does not exist, so unknown e-mails cost the same BCrypt time. */
+    private final String dummyHash = encoder.encode("dummy-password-for-timing-equalisation");
 
     public AuthService(
             AuthUserRepository users,
@@ -103,7 +105,11 @@ public class AuthService {
             RedisService redis,
             EmailVerificationService emailVerification,
             OAuthAccountService oauthAccounts,
-            ObjectProvider<UserSubscriptionCanceller> subscriptionCanceller) {
+            ObjectProvider<UserSubscriptionCanceller> subscriptionCanceller,
+            LoginThrottle throttle,
+            TurnstileService turnstile) {
+        this.throttle = throttle;
+        this.turnstile = turnstile;
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.resetTokens = resetTokens;
@@ -159,7 +165,7 @@ public class AuthService {
             claims.put("publicDemo", true);
         }
         String accessToken = adminReadOnly
-                ? jwt.issueToken(claims, userId, demoTtl)
+                ? jwt.issueAccessToken(claims, userId, demoTtl) // typ=access so the JWT filter accepts it
                 : jwt.issueAccessToken(claims, userId);
         String rawRefresh = randomHex(40);
 
@@ -259,29 +265,25 @@ public class AuthService {
         }
     }
 
-    private TokenPair loginInternal(LoginRequest dto, boolean requireAdmin) {
+    private TokenPair loginInternal(LoginRequest dto, boolean requireAdmin, String ip) {
         String email = dto.email().strip().toLowerCase(Locale.ROOT);
-        String lockKey = "login_lock:" + email;
-        String failKey = "login_fail:" + email;
+        String clientIp = ip == null || ip.isBlank() ? "unknown" : ip.strip();
 
-        if (redis.get(lockKey).isPresent()) {
-            long remaining = redis.ttl(lockKey);
-            long minutes = (long) Math.ceil(remaining / 60.0);
-            throw ApiException.forbidden("일시적으로 로그인이 제한되었습니다. " + minutes + "분 후 다시 시도해주세요.");
+        throttle.assertNotLocked(email, clientIp);
+
+        // 실패가 쌓인 뒤에만 CAPTCHA (프론트가 토큰을 보내기 시작한 뒤 app.security.login-lock.captcha-after-fails 로 켠다)
+        if (turnstile.isRequired() && throttle.captchaAfterFails() > 0
+                && throttle.pairFailures(email, clientIp) >= throttle.captchaAfterFails()) {
+            turnstile.verify(dto.captchaToken(), clientIp);
         }
 
         User user = users.findByEmail(email).orElse(null);
-        if (user == null || user.getPassword() == null) {
-            throw ApiException.unauthorized(BAD_CREDENTIALS);
-        }
+        // 존재하지 않는 계정/비밀번호 없는 계정도 BCrypt 비교를 해서 응답 시간으로 구분되지 않게 한다.
+        boolean hasPassword = user != null && user.getPassword() != null;
+        boolean passwordOk = passwordMatches(dto.password(), hasPassword ? user.getPassword() : dummyHash) && hasPassword;
 
-        if (!passwordMatches(dto.password(), user.getPassword())) {
-            long fails = redis.incr(failKey, (long) LOGIN_FAIL_TTL);
-            if (fails >= MAX_LOGIN_FAILS) {
-                redis.set(lockKey, "1", Duration.ofSeconds(LOGIN_FAIL_TTL));
-                throw ApiException.forbidden("로그인 시도 횟수가 초과되었습니다. 10분 후 다시 시도해주세요.");
-            }
-            throw ApiException.unauthorized(BAD_CREDENTIALS);
+        if (!passwordOk) {
+            throw loginFailure(email, clientIp);
         }
 
         if (!isAccountAccessible(user)) {
@@ -289,27 +291,30 @@ public class AuthService {
         }
 
         if (requireAdmin && user.getRole() != Role.ADMIN) {
-            long fails = redis.incr(failKey, (long) LOGIN_FAIL_TTL);
-            if (fails >= MAX_LOGIN_FAILS) {
-                redis.set(lockKey, "1", Duration.ofSeconds(LOGIN_FAIL_TTL));
-            }
-            throw ApiException.unauthorized(BAD_CREDENTIALS);
+            throw loginFailure(email, clientIp);
         }
 
-        redis.delete(failKey);
-        redis.delete(lockKey);
+        throttle.recordSuccess(email, clientIp);
         user.setLastLoginAt(Instant.now());
         users.save(user);
 
         return tokensForUser(user);
     }
 
+    /** Counts the failure; the attempt that trips the lock answers 403, every other one 401 (same for unknown e-mails). */
+    private ApiException loginFailure(String email, String ip) {
+        long lockSeconds = throttle.recordFailure(email, ip);
+        return lockSeconds > 0
+                ? ApiException.forbidden(LoginThrottle.exceededMessage(lockSeconds))
+                : ApiException.unauthorized(BAD_CREDENTIALS);
+    }
+
     public TokenPair login(LoginRequest dto, String ip) {
-        return loginInternal(dto, false);
+        return loginInternal(dto, false, ip);
     }
 
     public TokenPair adminLogin(LoginRequest dto, String ip) {
-        return loginInternal(dto, true);
+        return loginInternal(dto, true, ip);
     }
 
     // OAuth 콜백 URL에는 토큰 대신 60초짜리 1회용 코드를 싣는다.
@@ -358,7 +363,11 @@ public class AuthService {
         refreshTokens.deleteByTokenValue(hashToken(rawToken));
     }
 
-    public void forgotPassword(ForgotPasswordRequest dto) {
+    public void forgotPassword(ForgotPasswordRequest dto, String ip) {
+        // 메일 폭탄 방어: 켜져 있으면(app.security.turnstile.required) 토큰 필수. 프론트가 토큰을 보내기 전에는 켜지 않는다.
+        if (turnstile.isRequired()) {
+            turnstile.verify(dto.captchaToken(), ip);
+        }
         User user = users.findByEmail(dto.email()).orElse(null);
         if (user == null) return;
         if (user.getEmail() == null) return;
@@ -393,13 +402,18 @@ public class AuthService {
                 .findFirstByTokenAndUsedFalseAndExpiresAtAfter(hashToken(dto.token()), Instant.now())
                 .orElseThrow(() -> ApiException.badRequest("유효하지 않거나 만료된 링크입니다."));
 
+        // 토큰 소비를 원자적으로 (UPDATE ... WHERE used = false 의 갱신 행 수): 동시 요청 중 하나만 통과한다.
+        if (resetTokens.markUsed(matched.getId()) != 1) {
+            throw ApiException.badRequest("유효하지 않거나 만료된 링크입니다.");
+        }
+
         User user = users.findById(matched.getUserId())
                 .orElseThrow(() -> new IllegalStateException("User not found: " + matched.getUserId()));
         user.setPassword(encoder.encode(dto.password()));
         users.save(user);
 
-        matched.setUsed(true);
-        resetTokens.save(matched);
+        // 탈취된 세션이 비밀번호 재설정 뒤에도 살아 있지 않도록 모든 refresh 토큰을 폐기한다.
+        refreshTokens.deleteAllByUserId(user.getId());
     }
 
     // ── GET /auth/me ──────────────────────────────────────────────────
@@ -464,26 +478,21 @@ public class AuthService {
 
         String normalized = user.getEmail().strip().toLowerCase(Locale.ROOT);
 
-        if (!redis.isEnabled()) throw ApiException.badRequest(NO_STORE);
-
         String resendKey = "password_setup:resend:" + normalized;
-        if (redis.get(resendKey).isPresent()) {
-            long remaining = redis.ttl(resendKey);
+        if (!redis.setIfAbsent(resendKey, "1", Duration.ofSeconds(RESEND_COOLDOWN))) {
+            long remaining = Math.max(1, redis.ttl(resendKey));
             throw ApiException.tooManyRequests("인증코드 재전송은 " + remaining + "초 후에 가능합니다.");
         }
 
         String code = Integer.toString(100000 + RANDOM.nextInt(900000));
         String codeKey = "password_setup:code:" + normalized;
-        String attemptsKey = "password_setup:attempts:" + normalized;
 
+        // 시도 횟수 카운터는 초기화하지 않는다 (재전송으로 추측 횟수를 되살리지 못하게)
         redis.set(codeKey, code, Duration.ofSeconds(CODE_TTL));
-        redis.delete(attemptsKey);
-        redis.set(resendKey, "1", Duration.ofSeconds(RESEND_COOLDOWN));
         try {
             emailService.sendVerificationCode(user.getEmail(), code);
         } catch (RuntimeException e) {
             redis.delete(codeKey);
-            redis.delete(attemptsKey);
             redis.delete(resendKey);
             throw e;
         }
@@ -500,32 +509,34 @@ public class AuthService {
 
         String normalized = user.getEmail().strip().toLowerCase(Locale.ROOT);
 
-        if (!redis.isEnabled()) throw ApiException.badRequest(NO_STORE);
-
         String codeKey = "password_setup:code:" + normalized;
         String attemptsKey = "password_setup:attempts:" + normalized;
-
-        int attempts = EmailVerificationService.parseAttempts(redis.get(attemptsKey).orElse(null));
-        if (attempts >= MAX_ATTEMPTS) throw ApiException.badRequest(ATTEMPTS_EXCEEDED);
+        String dailyKey = "password_setup:daily:" + normalized;
 
         String stored = redis.get(codeKey).orElse(null);
         if (stored == null) throw ApiException.badRequest("인증코드가 만료되었습니다. 다시 요청해주세요.");
 
-        redis.incr(attemptsKey, (long) ATTEMPT_TTL);
+        // INCR 결과로 판정 + 이메일 단위 일일 총량 한도 + 상수 시간 비교 (EmailVerificationService 와 동일)
+        long attempts = redis.incr(attemptsKey, (long) ATTEMPT_TTL);
+        long daily = redis.incr(dailyKey, (long) EmailVerificationService.DAILY_TTL);
+        if (attempts > MAX_ATTEMPTS || daily > EmailVerificationService.MAX_DAILY_ATTEMPTS) {
+            throw ApiException.badRequest(ATTEMPTS_EXCEEDED);
+        }
 
-        if (!stored.equals(code)) {
-            int remaining = MAX_ATTEMPTS - (attempts + 1);
+        if (!EmailVerificationService.constantTimeEquals(stored, code)) {
+            long remaining = MAX_ATTEMPTS - attempts;
             throw ApiException.badRequest(remaining > 0
                     ? "인증코드가 올바르지 않습니다. (" + remaining + "회 남음)"
                     : ATTEMPTS_EXCEEDED);
         }
 
-        redis.delete(codeKey);
+        if (!redis.delete(codeKey)) throw ApiException.badRequest("인증코드가 만료되었습니다. 다시 요청해주세요.");
         redis.delete(attemptsKey);
 
         // Issue verifyToken JWT (5min)
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("purpose", "password_setup");
+        claims.put(JwtService.TYP_CLAIM, "password_setup");
         String verifyToken = jwt.issueToken(claims, userId, Duration.ofMinutes(5));
         return Map.of("verifyToken", verifyToken);
     }
@@ -688,16 +699,39 @@ public class AuthService {
 
     public TokenPair updateEmail(String userId, UpdateEmailRequest dto) {
         String email = dto.email().strip().toLowerCase(Locale.ROOT);
+        User user = users.findById(userId).orElseThrow(() -> new IllegalStateException("User not found: " + userId));
+
+        // 탈취된 액세스 토큰만으로 이메일(= 계정 복구 수단)을 바꾸지 못하도록 재확인.
+        // 이메일이 아직 없는 계정(소셜 전용의 이메일 등록 단계)은 새 이메일의 인증 코드 통과 마커만으로 등록한다
+        // (password-setup 은 이메일이 있어야 시작되므로 verifyToken 을 받을 방법이 없다).
+        if (user.getEmail() != null) {
+            if (user.getPassword() != null) {
+                if (dto.currentPassword() == null || dto.currentPassword().isEmpty()) {
+                    throw ApiException.badRequest("현재 비밀번호를 입력해주세요.");
+                }
+                if (!passwordMatches(dto.currentPassword(), user.getPassword())) {
+                    throw ApiException.unauthorized("현재 비밀번호가 올바르지 않습니다.");
+                }
+            } else {
+                if (dto.verifyToken() == null || dto.verifyToken().isEmpty()) {
+                    throw ApiException.badRequest("인증 토큰이 필요합니다.");
+                }
+                verifyPasswordSetupToken(dto.verifyToken(), userId);
+            }
+        }
+
         emailVerification.assertVerified(email);
 
         if (users.findFirstByEmailAndIdNot(email, userId).isPresent()) {
             throw ApiException.conflict("이미 사용 중인 이메일입니다.");
         }
 
-        User user = users.findById(userId).orElseThrow(() -> new IllegalStateException("User not found: " + userId));
         user.setEmail(email);
         user.setEmailVerified(true);
         users.save(user);
+
+        // 기존 세션 전부 폐기 후 새 토큰 발급
+        refreshTokens.deleteAllByUserId(userId);
         return tokensForUser(user);
     }
 

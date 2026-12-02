@@ -26,6 +26,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import us.dateplanner.auth.AuthDtos.*;
 import us.dateplanner.common.ApiException;
 import us.dateplanner.config.AppProperties;
+import us.dateplanner.config.SecurityProperties;
 import us.dateplanner.email.EmailService;
 import us.dateplanner.entity.OAuthLoginCode;
 import us.dateplanner.entity.PasswordResetToken;
@@ -36,6 +37,8 @@ import us.dateplanner.repository.OAuthLoginCodeRepository;
 import us.dateplanner.repository.PasswordResetTokenRepository;
 import us.dateplanner.repository.RefreshTokenRepository;
 import us.dateplanner.security.JwtService;
+import us.dateplanner.shared.captcha.TurnstileService;
+import us.dateplanner.shared.redis.RedisService;
 
 @SuppressWarnings("unchecked")
 class AuthServiceTest {
@@ -50,6 +53,8 @@ class AuthServiceTest {
     OAuthAccountService oauthAccounts = mock(OAuthAccountService.class);
     ObjectProvider<UserSubscriptionCanceller> canceller = mock(ObjectProvider.class);
     FakeRedis redis = new FakeRedis(true);
+    TurnstileService turnstile = mock(TurnstileService.class);
+    final SecurityProperties.LoginLock lockCfg = new SecurityProperties.LoginLock(5, 600, 7200, 30, 20, 600, 86400, 0);
     JwtService jwt;
     AuthService service;
     BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder(10);
@@ -70,8 +75,15 @@ class AuthServiceTest {
     }
 
     AuthService newService(FakeRedis r) {
+        return newService(r.mock, lockCfg);
+    }
+
+    AuthService newService(RedisService store, SecurityProperties.LoginLock lock) {
+        SecurityProperties sec = new SecurityProperties(new SecurityProperties.ClientIp(false, 1),
+                new SecurityProperties.RateLimit(true, 1000, Map.of()), lock, new SecurityProperties.Turnstile(false),
+                new SecurityProperties.LocalStore(1000), null);
         return new AuthService(users, refreshTokens, resetTokens, loginCodes, jwt, props, emailService,
-                r.mock, emailVerification, oauthAccounts, canceller);
+                store, emailVerification, oauthAccounts, canceller, new LoginThrottle(store, sec), turnstile);
     }
 
     User user(String id, String email, String pw) {
@@ -171,6 +183,7 @@ class AuthServiceTest {
 
         Claims c = jwt.parse(pair.accessToken()).orElseThrow();
         assertThat(c.get("publicDemo")).isEqualTo(true);
+        assertThat(c.get("typ")).isEqualTo("access"); // must pass JwtAuthenticationFilter
         assertThat(c.getExpiration().getTime() - c.getIssuedAt().getTime()).isBetween(9 * 60_000L, 11 * 60_000L);
         ArgumentCaptor<RefreshToken> rt = ArgumentCaptor.forClass(RefreshToken.class);
         verify(refreshTokens).save(rt.capture());
@@ -204,12 +217,123 @@ class AuthServiceTest {
         for (int i = 0; i < 4; i++) {
             assertApi(() -> service.login(bad, "ip"), HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
         }
-        assertThat(redis.ttls.get("login_fail:a@b.com")).isEqualTo(600);
+        assertThat(redis.ttl("login_fail:pair:a@b.com|ip")).isBetween(599L, 600L);
         assertApi(() -> service.login(bad, "ip"), HttpStatus.FORBIDDEN, "로그인 시도 횟수가 초과되었습니다. 10분 후 다시 시도해주세요.");
-        assertThat(redis.data).containsEntry("login_lock:a@b.com", "1");
+        assertThat(redis.has("login_lock:pair:a@b.com|ip")).isTrue();
 
+        // the correct password is refused while locked
         assertApi(() -> service.login(new LoginRequest("a@b.com", "right"), "ip"),
                 HttpStatus.FORBIDDEN, "일시적으로 로그인이 제한되었습니다. 10분 후 다시 시도해주세요.");
+    }
+
+    @Test
+    void lockDoesNotAffectOtherIpsOrOtherEmails() {
+        when(users.findByEmail("a@b.com")).thenReturn(Optional.of(user("u", "a@b.com", "right")));
+        when(users.findByEmail("c@b.com")).thenReturn(Optional.of(user("c", "c@b.com", "right")));
+        LoginRequest bad = new LoginRequest("a@b.com", "wrong");
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> service.login(bad, "1.1.1.1")).isInstanceOf(ApiException.class);
+        }
+        assertThat(redis.has("login_lock:pair:a@b.com|1.1.1.1")).isTrue();
+
+        // the real owner on another IP, and another account on the attacker's IP, still log in
+        assertThat(service.login(new LoginRequest("a@b.com", "right"), "2.2.2.2").accessToken()).isNotBlank();
+        assertThat(service.login(new LoginRequest("c@b.com", "right"), "1.1.1.1").accessToken()).isNotBlank();
+    }
+
+    @Test
+    void lockExpiresAfterItsDuration() {
+        long[] now = {0};
+        RedisService clocked = RedisService.inMemory(1000, () -> now[0]);
+        AuthService s = newService(clocked, lockCfg);
+        when(users.findByEmail("a@b.com")).thenReturn(Optional.of(user("u", "a@b.com", "right")));
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> s.login(new LoginRequest("a@b.com", "wrong"), "ip")).isInstanceOf(ApiException.class);
+        }
+        assertApi(() -> s.login(new LoginRequest("a@b.com", "right"), "ip"), HttpStatus.FORBIDDEN,
+                "일시적으로 로그인이 제한되었습니다. 10분 후 다시 시도해주세요.");
+
+        now[0] += Duration.ofMinutes(5).toNanos();
+        assertApi(() -> s.login(new LoginRequest("a@b.com", "right"), "ip"), HttpStatus.FORBIDDEN,
+                "일시적으로 로그인이 제한되었습니다. 5분 후 다시 시도해주세요.");
+
+        now[0] += Duration.ofMinutes(5).toNanos() + 1;
+        assertThat(s.login(new LoginRequest("a@b.com", "right"), "ip").accessToken()).isNotBlank();
+    }
+
+    @Test
+    void repeatedLocksBackOffExponentiallyUpToTheCap() {
+        long[] now = {0};
+        RedisService clocked = RedisService.inMemory(1000, () -> now[0]);
+        SecurityProperties sec = new SecurityProperties(new SecurityProperties.ClientIp(false, 1),
+                new SecurityProperties.RateLimit(true, 1000, Map.of()),
+                new SecurityProperties.LoginLock(2, 600, 2400, 1000, 1000, 600, 86400, 0),
+                new SecurityProperties.Turnstile(false), new SecurityProperties.LocalStore(1000), null);
+        LoginThrottle t = new LoginThrottle(clocked, sec);
+        long[] expected = {600, 1200, 2400, 2400};
+        for (long exp : expected) {
+            assertThat(t.recordFailure("a@b.com", "ip")).isZero();
+            assertThat(t.recordFailure("a@b.com", "ip")).isEqualTo(exp);
+            now[0] += Duration.ofSeconds(exp).toNanos() + 1;
+        }
+    }
+
+    @Test
+    void manyFailuresFromOneIpLockThatIpForEveryAccount() {
+        when(users.findByEmail(anyString())).thenReturn(Optional.empty());
+        for (int i = 0; i < 30; i++) {
+            int n = i;
+            assertThatThrownBy(() -> service.login(new LoginRequest("user" + n + "@b.com", "x"), "9.9.9.9"))
+                    .isInstanceOf(ApiException.class);
+        }
+        assertApi(() -> service.login(new LoginRequest("fresh@b.com", "x"), "9.9.9.9"), HttpStatus.FORBIDDEN,
+                "일시적으로 로그인이 제한되었습니다. 10분 후 다시 시도해주세요.");
+        // another IP is untouched
+        assertApi(() -> service.login(new LoginRequest("fresh@b.com", "x"), "8.8.8.8"), HttpStatus.UNAUTHORIZED,
+                "이메일 또는 비밀번호가 올바르지 않습니다.");
+    }
+
+    @Test
+    void distributedFailuresAgainstOneEmailLockThatEmailForAllIps() {
+        when(users.findByEmail("a@b.com")).thenReturn(Optional.of(user("u", "a@b.com", "right")));
+        for (int i = 0; i < 20; i++) {
+            String ip = "10.0.0." + i;
+            assertThatThrownBy(() -> service.login(new LoginRequest("a@b.com", "wrong"), ip)).isInstanceOf(ApiException.class);
+        }
+        assertApi(() -> service.login(new LoginRequest("a@b.com", "right"), "10.9.9.9"), HttpStatus.FORBIDDEN,
+                "일시적으로 로그인이 제한되었습니다. 10분 후 다시 시도해주세요.");
+    }
+
+    @Test
+    void unknownEmailsAreLockedWithTheSameWordingAsKnownOnes() {
+        when(users.findByEmail("ghost@b.com")).thenReturn(Optional.empty());
+        LoginRequest bad = new LoginRequest("ghost@b.com", "x");
+        for (int i = 0; i < 4; i++) {
+            assertApi(() -> service.login(bad, "ip"), HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
+        }
+        assertApi(() -> service.login(bad, "ip"), HttpStatus.FORBIDDEN, "로그인 시도 횟수가 초과되었습니다. 10분 후 다시 시도해주세요.");
+        assertApi(() -> service.login(bad, "ip"), HttpStatus.FORBIDDEN, "일시적으로 로그인이 제한되었습니다. 10분 후 다시 시도해주세요.");
+    }
+
+    @Test
+    void unknownEmailStillPaysForABcryptComparison() {
+        when(users.findByEmail("ghost@b.com")).thenReturn(Optional.empty());
+        long start = System.nanoTime();
+        assertThatThrownBy(() -> service.login(new LoginRequest("ghost@b.com", "x"), "ip")).isInstanceOf(ApiException.class);
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        assertThat(ms).as("a BCrypt(10) comparison takes tens of ms").isGreaterThanOrEqualTo(15);
+    }
+
+    @Test
+    void adminLoginUsesTheSameLockout() {
+        User admin = user("a", "admin@b.com", "right");
+        admin.setRole(Role.ADMIN);
+        when(users.findByEmail("admin@b.com")).thenReturn(Optional.of(admin));
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> service.adminLogin(new LoginRequest("admin@b.com", "wrong"), "ip")).isInstanceOf(ApiException.class);
+        }
+        assertApi(() -> service.adminLogin(new LoginRequest("admin@b.com", "right"), "ip"), HttpStatus.FORBIDDEN,
+                "일시적으로 로그인이 제한되었습니다. 10분 후 다시 시도해주세요.");
     }
 
     @Test
@@ -219,7 +343,7 @@ class AuthServiceTest {
         assertApi(() -> service.login(new LoginRequest("a@b.com", "wrong"), "ip"), HttpStatus.UNAUTHORIZED,
                 "이메일 또는 비밀번호가 올바르지 않습니다.");
         service.login(new LoginRequest("a@b.com", "right"), "ip");
-        assertThat(redis.data).doesNotContainKey("login_fail:a@b.com");
+        assertThat(redis.has("login_fail:pair:a@b.com|ip")).isFalse();
         assertThat(u.getLastLoginAt()).isNotNull();
     }
 
@@ -239,14 +363,7 @@ class AuthServiceTest {
         when(users.findByEmail("a@b.com")).thenReturn(Optional.of(user("u", "a@b.com", "right")));
         assertApi(() -> service.adminLogin(new LoginRequest("a@b.com", "right"), "ip"),
                 HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
-        assertThat(redis.data).containsEntry("login_fail:a@b.com", "1");
-    }
-
-    @Test
-    void loginWithoutRedisSkipsLockoutButStillAuthenticates() {
-        AuthService s = newService(new FakeRedis(false));
-        when(users.findByEmail("a@b.com")).thenReturn(Optional.of(user("u", "a@b.com", "right")));
-        assertThat(s.login(new LoginRequest("a@b.com", "right"), "ip").accessToken()).isNotBlank();
+        assertThat(redis.value("login_fail:pair:a@b.com|ip")).isEqualTo("1");
     }
 
     // ── refresh / logout ─────────────────────────────────────────
@@ -312,7 +429,7 @@ class AuthServiceTest {
     @Test
     void forgotPasswordUnknownEmailIsSilentNoOp() {
         when(users.findByEmail("no@b.com")).thenReturn(Optional.empty());
-        service.forgotPassword(new ForgotPasswordRequest("no@b.com"));
+        service.forgotPassword(new ForgotPasswordRequest("no@b.com"), "ip");
         verify(emailService, never()).sendPasswordReset(anyString(), anyString());
     }
 
@@ -322,7 +439,7 @@ class AuthServiceTest {
         u.setGoogleId("g");
         u.setNaverId("n");
         when(users.findByEmail("a@b.com")).thenReturn(Optional.of(u));
-        service.forgotPassword(new ForgotPasswordRequest("a@b.com"));
+        service.forgotPassword(new ForgotPasswordRequest("a@b.com"), "ip");
         verify(emailService).sendOauthAccountReminder("a@b.com", List.of("Google", "Naver"));
         verify(resetTokens, never()).save(any());
     }
@@ -330,7 +447,7 @@ class AuthServiceTest {
     @Test
     void forgotPasswordStoresHashedOneHourTokenAndMailsRawToken() {
         when(users.findByEmail("a@b.com")).thenReturn(Optional.of(user("u", "a@b.com", "pw")));
-        service.forgotPassword(new ForgotPasswordRequest("a@b.com"));
+        service.forgotPassword(new ForgotPasswordRequest("a@b.com"), "ip");
 
         ArgumentCaptor<String> raw = ArgumentCaptor.forClass(String.class);
         verify(emailService).sendPasswordReset(eq("a@b.com"), raw.capture());
@@ -346,7 +463,7 @@ class AuthServiceTest {
     void forgotPasswordMailFailureDeletesTokenAndRethrows() {
         when(users.findByEmail("a@b.com")).thenReturn(Optional.of(user("u", "a@b.com", "pw")));
         doThrow(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "x")).when(emailService).sendPasswordReset(anyString(), anyString());
-        assertThatThrownBy(() -> service.forgotPassword(new ForgotPasswordRequest("a@b.com")))
+        assertThatThrownBy(() -> service.forgotPassword(new ForgotPasswordRequest("a@b.com"), "ip"))
                 .isInstanceOf(ApiException.class);
         verify(resetTokens).deleteById("rt-id");
     }
@@ -361,17 +478,37 @@ class AuthServiceTest {
         User u = user("u1", "a@b.com", "old");
         when(users.findById("u1")).thenReturn(Optional.of(u));
 
-        service.resetPassword(new ResetPasswordRequest("tok", "newpass"));
+        when(resetTokens.markUsed("rt")).thenReturn(1);
 
-        assertThat(bcrypt.matches("newpass", u.getPassword())).isTrue();
-        assertThat(t.getUsed()).isTrue();
-        verify(resetTokens).save(t);
+        service.resetPassword(new ResetPasswordRequest("tok", "newpass1"));
+
+        assertThat(bcrypt.matches("newpass1", u.getPassword())).isTrue();
+        verify(resetTokens).markUsed("rt");
+        // every session of the account is revoked after a reset
+        verify(refreshTokens).deleteAllByUserId("u1");
+    }
+
+    @Test
+    void resetPasswordTokenCanBeConsumedOnlyOnce() {
+        PasswordResetToken t = new PasswordResetToken();
+        t.setId("rt");
+        t.setUserId("u1");
+        when(resetTokens.findFirstByTokenAndUsedFalseAndExpiresAtAfter(anyString(), any(Instant.class)))
+                .thenReturn(Optional.of(t));
+        when(users.findById("u1")).thenReturn(Optional.of(user("u1", "a@b.com", "old")));
+        when(resetTokens.markUsed("rt")).thenReturn(1, 0); // the second (racing) request loses
+
+        service.resetPassword(new ResetPasswordRequest("tok", "newpass1"));
+        assertApi(() -> service.resetPassword(new ResetPasswordRequest("tok", "newpass2")),
+                HttpStatus.BAD_REQUEST, "유효하지 않거나 만료된 링크입니다.");
+        verify(users, org.mockito.Mockito.times(1)).save(any(User.class));
+        verify(refreshTokens, org.mockito.Mockito.times(1)).deleteAllByUserId("u1");
     }
 
     @Test
     void resetPasswordInvalidTokenIs400() {
         when(resetTokens.findFirstByTokenAndUsedFalseAndExpiresAtAfter(anyString(), any())).thenReturn(Optional.empty());
-        assertApi(() -> service.resetPassword(new ResetPasswordRequest("tok", "newpass")),
+        assertApi(() -> service.resetPassword(new ResetPasswordRequest("tok", "newpass1")),
                 HttpStatus.BAD_REQUEST, "유효하지 않거나 만료된 링크입니다.");
     }
 
@@ -400,11 +537,14 @@ class AuthServiceTest {
         service.requestPasswordSetup("u1");
         ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
         verify(emailService).sendVerificationCode(eq("A@b.com"), code.capture());
-        assertThat(redis.ttls.get("password_setup:code:a@b.com")).isEqualTo(300);
-        assertThat(redis.ttls.get("password_setup:resend:a@b.com")).isEqualTo(60);
+        assertThat(redis.ttl("password_setup:code:a@b.com")).isBetween(299L, 300L);
+        assertThat(redis.ttl("password_setup:resend:a@b.com")).isBetween(59L, 60L);
 
         // cooldown
-        assertApi(() -> service.requestPasswordSetup("u1"), HttpStatus.TOO_MANY_REQUESTS, "인증코드 재전송은 60초 후에 가능합니다.");
+        assertThatThrownBy(() -> service.requestPasswordSetup("u1")).isInstanceOfSatisfying(ApiException.class, e -> {
+            assertThat(e.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+            assertThat(e.getMessage()).matches("인증코드 재전송은 (59|60)초 후에 가능합니다\\.");
+        });
 
         String wrong = code.getValue().equals("111111") ? "222222" : "111111";
         assertApi(() -> service.verifyPasswordSetup("u1", wrong), HttpStatus.BAD_REQUEST, "인증코드가 올바르지 않습니다. (4회 남음)");
@@ -414,7 +554,8 @@ class AuthServiceTest {
         assertThat(c.getSubject()).isEqualTo("u1");
         assertThat(c.get("purpose")).isEqualTo("password_setup");
         assertThat(c.getExpiration().getTime() - c.getIssuedAt().getTime()).isBetween(4 * 60_000L, 6 * 60_000L);
-        assertThat(redis.data).doesNotContainKey("password_setup:code:a@b.com");
+        assertThat(redis.has("password_setup:code:a@b.com")).isFalse();
+        assertThat(c.get("typ")).isEqualTo("password_setup");
 
         service.changePassword("u1", new ChangePasswordRequest(null, "newpass12", verifyToken));
         assertThat(bcrypt.matches("newpass12", oauthOnly.getPassword())).isTrue();
@@ -429,11 +570,6 @@ class AuthServiceTest {
         assertApi(() -> service.requestPasswordSetup("noemail"), HttpStatus.BAD_REQUEST, "비밀번호 설정을 위해 먼저 이메일을 등록해주세요.");
         when(users.findById("missing")).thenReturn(Optional.empty());
         assertApi(() -> service.requestPasswordSetup("missing"), HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.");
-
-        AuthService noRedis = newService(new FakeRedis(false));
-        when(users.findById("o")).thenReturn(Optional.of(user("o", "o@b.com", null)));
-        assertApi(() -> noRedis.requestPasswordSetup("o"), HttpStatus.BAD_REQUEST, "인증코드 저장소가 구성되지 않아 인증을 진행할 수 없습니다.");
-        assertApi(() -> noRedis.verifyPasswordSetup("o", "123456"), HttpStatus.BAD_REQUEST, "인증코드 저장소가 구성되지 않아 인증을 진행할 수 없습니다.");
     }
 
     @Test
@@ -474,17 +610,56 @@ class AuthServiceTest {
     }
 
     @Test
-    void updateEmailChecksVerificationAndUniqueness() {
+    void updateEmailChecksPasswordVerificationAndUniqueness() {
+        User u = user("u", "old@b.com", "pw12345678");
+        when(users.findById("u")).thenReturn(Optional.of(u));
         when(users.findFirstByEmailAndIdNot("n@b.com", "u")).thenReturn(Optional.of(user("other", "n@b.com", "x")));
-        assertApi(() -> service.updateEmail("u", new UpdateEmailRequest("N@b.com")), HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다.");
+        assertApi(() -> service.updateEmail("u", new UpdateEmailRequest("N@b.com", "pw12345678", null)),
+                HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다.");
         verify(emailVerification).assertVerified("n@b.com");
 
         when(users.findFirstByEmailAndIdNot("m@b.com", "u")).thenReturn(Optional.empty());
-        User u = user("u", "old@b.com", "x");
-        when(users.findById("u")).thenReturn(Optional.of(u));
-        service.updateEmail("u", new UpdateEmailRequest("m@b.com"));
+        service.updateEmail("u", new UpdateEmailRequest("m@b.com", "pw12345678", null));
         assertThat(u.getEmail()).isEqualTo("m@b.com");
         assertThat(u.getEmailVerified()).isTrue();
+        // all old sessions are revoked, the caller gets a fresh pair
+        verify(refreshTokens).deleteAllByUserId("u");
+    }
+
+    @Test
+    void updateEmailForAccountWithoutEmailNeedsOnlyTheVerifiedMarker() {
+        User noEmail = user("n", null, null);
+        when(users.findById("n")).thenReturn(Optional.of(noEmail));
+        when(users.findFirstByEmailAndIdNot("m@b.com", "n")).thenReturn(Optional.empty());
+
+        TokenPair pair = service.updateEmail("n", new UpdateEmailRequest("M@b.com"));
+
+        verify(emailVerification).assertVerified("m@b.com");
+        assertThat(noEmail.getEmail()).isEqualTo("m@b.com");
+        assertThat(pair.accessToken()).isNotBlank();
+        verify(refreshTokens).deleteAllByUserId("n");
+    }
+
+    @Test
+    void updateEmailNeedsTheCurrentPasswordOrThePasswordSetupToken() {
+        User withPw = user("u", "old@b.com", "pw12345678");
+        when(users.findById("u")).thenReturn(Optional.of(withPw));
+        assertApi(() -> service.updateEmail("u", new UpdateEmailRequest("m@b.com")),
+                HttpStatus.BAD_REQUEST, "현재 비밀번호를 입력해주세요.");
+        assertApi(() -> service.updateEmail("u", new UpdateEmailRequest("m@b.com", "wrong", null)),
+                HttpStatus.UNAUTHORIZED, "현재 비밀번호가 올바르지 않습니다.");
+
+        User social = user("s", "old@b.com", null);
+        when(users.findById("s")).thenReturn(Optional.of(social));
+        assertApi(() -> service.updateEmail("s", new UpdateEmailRequest("m@b.com")),
+                HttpStatus.BAD_REQUEST, "인증 토큰이 필요합니다.");
+        assertApi(() -> service.updateEmail("s", new UpdateEmailRequest("m@b.com", null, "garbage")),
+                HttpStatus.BAD_REQUEST, "인증 토큰이 만료되었거나 유효하지 않습니다.");
+        String token = jwt.issueToken(Map.of("purpose", "password_setup"), "s", Duration.ofMinutes(5));
+        service.updateEmail("s", new UpdateEmailRequest("m@b.com", null, token));
+        assertThat(social.getEmail()).isEqualTo("m@b.com");
+        // nothing was changed by the rejected attempts
+        verify(users, org.mockito.Mockito.times(1)).save(any(User.class));
     }
 
     @Test

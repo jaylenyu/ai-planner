@@ -78,6 +78,46 @@ app:
   link-token-secret: ${LINK_TOKEN_SECRET:}
   openrouter-api-key: ${OPENROUTER_API_KEY:}
   turnstile-secret-key: ${TURNSTILE_SECRET_KEY:}
+  # ── Abuse defences (auth/session). State is in-memory (single instance, reset on restart, bounded by max keys + TTL).
+  # Docs: docs/security-auth-defenses.md
+  security:
+    client-ip:
+      # On by default: prod always sits behind nginx, and without it every user would share the nginx IP. Still safe:
+      # the header is only read when the socket peer is private/loopback, and the entry trusted-hops from the RIGHT is
+      # used (the one nginx wrote, for both $remote_addr and $proxy_add_x_forwarded_for). Set false to ignore it.
+      trust-forwarded-for: ${TRUST_FORWARDED_FOR:true}
+      trusted-hops: ${TRUSTED_PROXY_HOPS:1}
+    local-store:
+      # Fallback for RedisService when REDIS_HOST is unset: ~20k small keys is about 5 MB, far below the 320 MB limit.
+      max-keys: ${LOCAL_STORE_MAX_KEYS:20000}
+    turnstile:
+      # Set to true only AFTER TURNSTILE_SECRET_KEY is configured (startup fails otherwise) and after the frontend
+      # sends captchaToken on forgot-password. false keeps today's behaviour (no key = bypass).
+      required: ${TURNSTILE_REQUIRED:false}
+    login-lock:
+      max-fails: 5            # same threshold as before, now per email+IP pair
+      lock-seconds: 600       # 10 min as before; doubles on every further lock of the same pair
+      max-lock-seconds: 7200  # backoff cap 2 h
+      email-max-fails: 20     # distributed guessing of one account (any IP) per fail window
+      ip-max-fails: 30        # credential stuffing from one IP (any account) per fail window
+      fail-window-seconds: 600
+      backoff-memory-seconds: 86400
+      captcha-after-fails: 0  # >0 (+ turnstile.required) asks for a CAPTCHA token after that many pair failures
+    rate-limit:
+      enabled: ${RATE_LIMIT_ENABLED:true}
+      max-keys: 50000         # about 10 MB worst case
+      # Fixed windows; 0 disables a dimension. IP limits are sized for NAT/campus sharing, e-mail limits for a human
+      # retrying, global limits cap SMTP cost / token guessing. Exceeding answers 429 + Retry-After.
+      rules:
+        login:           { window-seconds: 60,   ip-limit: 20, email-limit: 10 }
+        admin-login:     { window-seconds: 60,   ip-limit: 10, email-limit: 5 }
+        request-code:    { window-seconds: 3600, ip-limit: 20, email-limit: 5, global-limit: 300 }
+        verify-code:     { window-seconds: 600,  ip-limit: 30, email-limit: 15 }
+        forgot-password: { window-seconds: 3600, ip-limit: 10, email-limit: 3, global-limit: 100 }
+        reset-password:  { window-seconds: 600,  ip-limit: 10 }
+        register:        { window-seconds: 3600, ip-limit: 10 }
+        email-check:     { window-seconds: 60,   ip-limit: 30 }
+        oauth-exchange:  { window-seconds: 60,   ip-limit: 30 }
   naver-search:
     client-id: ${NAVER_SEARCH_CLIENT_ID:}
     client-secret: ${NAVER_SEARCH_CLIENT_SECRET:}

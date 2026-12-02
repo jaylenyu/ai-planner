@@ -18,6 +18,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import us.dateplanner.common.ApiException;
 import us.dateplanner.config.AppProperties;
+import us.dateplanner.config.SecurityProperties;
 import us.dateplanner.shared.redis.RedisService;
 
 /** Cloudflare Turnstile verification (port of captcha/turnstile.service.ts). */
@@ -29,22 +30,43 @@ public class TurnstileService {
     private static final String FAILED = "CAPTCHA 검증에 실패했습니다. 다시 시도해주세요.";
 
     private final String secretKey;
+    private final boolean required;
     private final RedisService redis;
     private final RestClient restClient;
 
     @Autowired
-    public TurnstileService(AppProperties props, RedisService redis) {
-        this(props, redis, defaultClient());
+    public TurnstileService(AppProperties props, SecurityProperties security, RedisService redis) {
+        this(props, security, redis, defaultClient());
     }
 
-    TurnstileService(AppProperties props, RedisService redis, RestClient restClient) {
+    /**
+     * With {@code app.security.turnstile.required=true} a missing secret key aborts startup (fail-closed); otherwise a
+     * missing key bypasses verification (dev/test, and prod until the key is configured).
+     */
+    TurnstileService(AppProperties props, SecurityProperties security, RedisService redis, RestClient restClient) {
         String key = props.turnstileSecretKey();
-        this.secretKey = key == null || key.isEmpty() ? null : key;
+        this.secretKey = key == null || key.isBlank() ? null : key;
         this.redis = redis;
         this.restClient = restClient;
+        this.required = security.turnstile().required();
         if (this.secretKey == null) {
+            if (security.turnstile().required()) {
+                throw new IllegalStateException(
+                        "app.security.turnstile.required=true 이지만 TURNSTILE_SECRET_KEY 가 설정되지 않았습니다. "
+                                + "키를 설정하거나 TURNSTILE_REQUIRED=false 로 두세요.");
+            }
             log.warn("TURNSTILE_SECRET_KEY 미설정 — CAPTCHA 검증 우회됨 (dev 모드)");
         }
+    }
+
+    /** True when app.security.turnstile.required is on (tokens are then demanded on every protected route). */
+    public boolean isRequired() {
+        return required;
+    }
+
+    /** False when no secret key is configured (verification is bypassed). */
+    public boolean isEnabled() {
+        return secretKey != null;
     }
 
     /** Explicit connect/read timeouts (the only intentional behaviour change vs NestJS fetch). */

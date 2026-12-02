@@ -32,20 +32,23 @@ import us.dateplanner.auth.AuthDtos.*;
 import us.dateplanner.common.ApiException;
 import us.dateplanner.common.GlobalExceptionHandler;
 import us.dateplanner.config.AppProperties;
+import us.dateplanner.config.SecurityProperties;
 import us.dateplanner.config.WebConfig;
 import us.dateplanner.entity.Role;
 import us.dateplanner.entity.User;
 import us.dateplanner.repository.UserRepository;
+import us.dateplanner.security.ClientIpResolver;
 import us.dateplanner.security.JwtService;
 import us.dateplanner.security.SecurityConfig;
 
 @WebMvcTest(controllers = AuthController.class)
-@Import({SecurityConfig.class, WebConfig.class, GlobalExceptionHandler.class, JwtService.class})
-@EnableConfigurationProperties(AppProperties.class)
+@Import({SecurityConfig.class, WebConfig.class, GlobalExceptionHandler.class, JwtService.class, ClientIpResolver.class})
+@EnableConfigurationProperties({AppProperties.class, SecurityProperties.class})
 @TestPropertySource(properties = {
     "app.jwt.secret=test-secret-test-secret-test-secret-123456",
     "app.jwt.expires-in=15m",
     "app.cors-origin=http://localhost:3000",
+    "app.url=https://date-planner.us",
     "spring.jackson.deserialization.fail-on-unknown-properties=true",
 })
 class AuthControllerTest {
@@ -122,7 +125,8 @@ class AuthControllerTest {
         mvc.perform(post("/api/auth/login").header("x-forwarded-for", "9.9.9.9, 1.1.1.1").contentType(JSON)
                         .content("{\"email\":\"a@b.com\",\"password\":\"x\"}"))
                 .andExpect(status().isCreated());
-        verify(authService).login(eq(new LoginRequest("a@b.com", "x")), eq("9.9.9.9"));
+        // loopback peer + default trust: the rightmost X-Forwarded-For entry (what the proxy appended) is the client
+        verify(authService).login(eq(new LoginRequest("a@b.com", "x")), eq("1.1.1.1"));
         mvc.perform(post("/api/auth/admin/login").contentType(JSON).content("{\"email\":\"a@b.com\",\"password\":\"x\"}"))
                 .andExpect(status().isCreated());
     }
@@ -198,12 +202,12 @@ class AuthControllerTest {
         mvc.perform(post("/api/auth/forgot-password").contentType(JSON).content("{\"email\":\"a@b.com\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("해당 이메일로 안내 메일을 전송했습니다."));
-        mvc.perform(post("/api/auth/reset-password").contentType(JSON).content("{\"token\":\"t\",\"password\":\"123456\"}"))
+        mvc.perform(post("/api/auth/reset-password").contentType(JSON).content("{\"token\":\"t\",\"password\":\"12345678\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("비밀번호가 변경되었습니다."));
         mvc.perform(post("/api/auth/reset-password").contentType(JSON).content("{\"token\":\"t\",\"password\":\"123\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message[0]").value("password must be longer than or equal to 6 characters"));
+                .andExpect(jsonPath("$.message[0]").value("password must be longer than or equal to 8 characters"));
     }
 
     // ── authenticated routes ─────────────────────────────────────
@@ -221,6 +225,35 @@ class AuthControllerTest {
         when(authService.getMe("u1")).thenReturn(Map.of("id", "u1"));
         mvc.perform(get("/api/auth/me").header("Authorization", bearer()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value("u1"));
+    }
+
+    @Test
+    void purposeTokensAreNotAcceptedAsAccessTokens() throws Exception {
+        when(authService.getMe("u1")).thenReturn(Map.of("id", "u1"));
+        // password_setup token: same key, valid subject, but a different purpose
+        String setup = jwt.issueToken(Map.of("purpose", "password_setup", "typ", "password_setup"), "u1",
+                java.time.Duration.ofMinutes(5));
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + setup)).andExpect(status().isUnauthorized());
+        // a purpose claim alone (no typ) is enough to be refused
+        String purposeOnly = jwt.issueToken(Map.of("purpose", "password_setup"), "u1", java.time.Duration.ofMinutes(5));
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + purposeOnly)).andExpect(status().isUnauthorized());
+        // some other typ is refused as well
+        String otherTyp = jwt.issueToken(Map.of("typ", "refresh"), "u1", java.time.Duration.ofMinutes(5));
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + otherTyp)).andExpect(status().isUnauthorized());
+
+        // real access tokens (typ=access) and tokens issued before `typ` existed (no claim) still work
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer())).andExpect(status().isOk());
+        String legacy = jwt.issueToken(Map.of("role", "USER"), "u1", java.time.Duration.ofMinutes(5));
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + legacy)).andExpect(status().isOk());
+    }
+
+    @Test
+    void publicDemoAccessTokenPassesTheJwtFilter() throws Exception {
+        when(authService.getMe("u1")).thenReturn(Map.of("id", "u1"));
+        String demo = jwt.issueAccessToken(Map.of("role", "ADMIN", "adminReadOnly", true, "publicDemo", true), "u1",
+                java.time.Duration.ofMinutes(10));
+        org.assertj.core.api.Assertions.assertThat(jwt.parse(demo).orElseThrow().get("typ")).isEqualTo("access");
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + demo)).andExpect(status().isOk());
     }
 
     @Test
@@ -286,6 +319,7 @@ class AuthControllerTest {
                         org.hamcrest.Matchers.containsString("Max-Age=300"),
                         org.hamcrest.Matchers.containsString("Path=/"),
                         org.hamcrest.Matchers.containsString("HttpOnly"),
+                        org.hamcrest.Matchers.containsString("Secure"),
                         org.hamcrest.Matchers.containsString("SameSite=Lax"))));
 
         mvc.perform(post("/api/auth/oauth/github/link-token").header("Authorization", bearer()))

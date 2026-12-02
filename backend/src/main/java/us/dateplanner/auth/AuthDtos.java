@@ -28,21 +28,34 @@ public final class AuthDtos {
             @NotNull(message = "개인정보 처리방침에 동의해주세요.")
             @AssertTrue(message = "개인정보 처리방침에 동의해주세요.") Boolean agreedPrivacy) {}
 
+    /** captchaToken: only read once failures piled up and app.security.login-lock.captcha-after-fails is set. */
     public record LoginRequest(
             @NotNull(message = EMAIL_MSG) @Email(message = EMAIL_MSG) String email,
-            @NotNull(message = "password must be a string") String password) {}
+            @NotNull(message = "password must be a string") String password,
+            String captchaToken) {
+        public LoginRequest(String email, String password) {
+            this(email, password, null);
+        }
+    }
 
     public record RefreshRequest(
             @NotNull(message = "refresh_token must be a string") @JsonProperty("refresh_token") String refreshToken) {}
 
     public record OAuthExchangeRequest(@NotNull(message = "code must be a string") String code) {}
 
-    public record ForgotPasswordRequest(@NotNull(message = EMAIL_MSG) @Email(message = EMAIL_MSG) String email) {}
+    /** captchaToken: required only when app.security.turnstile.required=true. */
+    public record ForgotPasswordRequest(
+            @NotNull(message = EMAIL_MSG) @Email(message = EMAIL_MSG) String email, String captchaToken) {
+        public ForgotPasswordRequest(String email) {
+            this(email, null);
+        }
+    }
 
     public record ResetPasswordRequest(
             @NotNull(message = "token must be a string") String token,
             @NotNull(message = "password must be a string")
-            @Size(min = 6, message = "password must be longer than or equal to 6 characters") String password) {}
+            @Size(min = 8, message = "password must be longer than or equal to 8 characters")
+            @Size(max = 32, message = "password must be shorter than or equal to 32 characters") String password) {}
 
     public record RequestEmailCodeRequest(
             @NotNull(message = EMAIL_MSG) @Email(message = EMAIL_MSG) String email,
@@ -75,7 +88,15 @@ public final class AuthDtos {
             @Size(min = 2, message = "nickname must be longer than or equal to 2 characters")
             @Size(max = 20, message = "nickname must be shorter than or equal to 20 characters") String nickname) {}
 
-    public record UpdateEmailRequest(@NotNull(message = EMAIL_MSG) @Email(message = EMAIL_MSG) String email) {}
+    /** currentPassword for password accounts, verifyToken (password-setup flow) for social-only accounts. */
+    public record UpdateEmailRequest(
+            @NotNull(message = EMAIL_MSG) @Email(message = EMAIL_MSG) String email,
+            String currentPassword,
+            String verifyToken) {
+        public UpdateEmailRequest(String email) {
+            this(email, null, null);
+        }
+    }
 
     public record UpdateNicknameRequest(
             @NotNull(message = "nickname must be a string")

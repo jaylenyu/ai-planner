@@ -17,15 +17,17 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import us.dateplanner.common.GlobalExceptionHandler;
 import us.dateplanner.config.AppProperties;
+import us.dateplanner.config.SecurityProperties;
 import us.dateplanner.config.WebConfig;
 import us.dateplanner.repository.UserRepository;
+import us.dateplanner.security.ClientIpResolver;
 import us.dateplanner.security.JwtService;
 import us.dateplanner.security.SecurityConfig;
 
 /** Verifies the oauth2-client wiring keeps the console-registered paths and Nest-compatible failure body. */
 @WebMvcTest(controllers = AuthController.class)
-@Import({SecurityConfig.class, OAuthSecurityConfig.class, WebConfig.class, GlobalExceptionHandler.class, JwtService.class})
-@EnableConfigurationProperties(AppProperties.class)
+@Import({SecurityConfig.class, OAuthSecurityConfig.class, WebConfig.class, GlobalExceptionHandler.class, JwtService.class, ClientIpResolver.class})
+@EnableConfigurationProperties({AppProperties.class, SecurityProperties.class})
 @TestPropertySource(properties = {
     "app.jwt.secret=test-secret-test-secret-test-secret-123456",
     "app.jwt.expires-in=15m",

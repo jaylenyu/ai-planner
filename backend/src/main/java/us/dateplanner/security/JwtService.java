@@ -19,6 +19,11 @@ import us.dateplanner.config.AppProperties;
 @Component
 public class JwtService {
 
+    public static final String TYP_CLAIM = "typ";
+    public static final String TYP_ACCESS = "access";
+    /** HS256 needs a key at least as long as the hash output (RFC 7518 3.2). */
+    static final int MIN_SECRET_BYTES = 32;
+
     private static final Pattern DURATION = Pattern.compile("^(\\d+)\\s*(ms|s|m|h|d|w)?$");
 
     private final SecretKey key;
@@ -29,13 +34,23 @@ public class JwtService {
         if (secret.isEmpty()) {
             throw new IllegalStateException("JWT_SECRET is required");
         }
+        if (secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException("JWT_SECRET must be at least " + MIN_SECRET_BYTES + " bytes");
+        }
         this.key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
         this.expiresIn = parseDuration(props.jwt().expiresIn());
     }
 
     /** Claims: sub, nickname, role, adminReadOnly (+ email when present), like AuthService.generateTokenPair. */
     public String issueAccessToken(Map<String, Object> claims, String userId) {
-        return issueToken(claims, userId, expiresIn);
+        return issueAccessToken(claims, userId, expiresIn);
+    }
+
+    /** Access token (typ=access) with a custom lifetime, e.g. the 10-minute public demo session. */
+    public String issueAccessToken(Map<String, Object> claims, String userId, Duration ttl) {
+        Map<String, Object> withType = new java.util.LinkedHashMap<>(claims);
+        withType.put(TYP_CLAIM, TYP_ACCESS);
+        return issueToken(withType, userId, ttl);
     }
 
     /** Same signing key, custom lifetime (e.g. the 5-minute password_setup verify token). */

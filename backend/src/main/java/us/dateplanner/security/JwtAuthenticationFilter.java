@@ -38,7 +38,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.regionMatches(true, 0, "Bearer ", 0, 7)) {
             Optional<Claims> claims = jwtService.parse(header.substring(7).trim());
-            if (claims.isPresent() && claims.get().getSubject() != null) {
+            if (claims.isPresent() && claims.get().getSubject() != null && isAccessToken(claims.get())) {
                 Optional<User> user = userRepository.findById(claims.get().getSubject());
                 if (user.isEmpty() || Boolean.TRUE.equals(user.get().getIsSuspended()) || user.get().getDeletedAt() != null) {
                     request.setAttribute(AUTH_ERROR_ATTR, SUSPENDED_MESSAGE);
@@ -48,6 +48,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(request, response);
+    }
+
+    /**
+     * Only access tokens authenticate. Purpose tokens (password_setup, ...) are signed with the same key and have a
+     * valid subject, so they must be refused here. Access tokens issued before the `typ` claim existed carry
+     * neither claim and stay valid.
+     */
+    static boolean isAccessToken(Claims claims) {
+        Object typ = claims.get(JwtService.TYP_CLAIM);
+        return claims.get("purpose") == null && (typ == null || JwtService.TYP_ACCESS.equals(typ));
     }
 
     private static void authenticate(User u) {
