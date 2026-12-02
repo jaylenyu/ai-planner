@@ -5,11 +5,13 @@ on:
     types: [opened, reopened]
 
 permissions:
-  pull-requests: write
+  contents: read
 
 jobs:
   assign:
     name: Assign Default Assignee
+    permissions:
+      pull-requests: write
     if: github.event.pull_request.assignees[0] == null
     runs-on: ubuntu-latest
     steps:

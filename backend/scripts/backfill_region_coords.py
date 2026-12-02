@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
-REGIONS_JSON = ROOT / 'src' / 'shared' / 'region' / 'regions.json'
+REGIONS_JSON = ROOT / 'src' / 'main' / 'resources' / 'regions' / 'regions.json'
 CACHE_FILE = ROOT / 'data' / 'region_coords_cache.json'
 ENV_FILE = ROOT / '.env'
 
