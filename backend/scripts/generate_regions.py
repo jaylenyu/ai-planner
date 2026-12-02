@@ -8,7 +8,7 @@ from typing import List, Optional, Dict
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CSV = ROOT / 'data' / 'legal_dong.csv'
-TARGET_JSON = ROOT / 'src' / 'shared' / 'region' / 'regions.json'
+TARGET_JSON = ROOT / 'src' / 'main' / 'resources' / 'regions' / 'regions.json'
 
 CUSTOM_ALIAS_BY_FULL = {
     '서울특별시 마포구 서교동': ['홍대', '홍대입구', '홍대거리', '홍익대'],

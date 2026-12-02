@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Dialog } from '@/components/custom/dialog';
+import { Dialog } from '@/components/ui/dialog';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminSessionProvider } from './AdminSessionContext';
 import { AdminTopBar } from './AdminTopBar';
@@ -19,22 +19,19 @@ export function AdminShell({
 
   return (
     <AdminSessionProvider value={{ adminEmail, adminReadOnly }}>
-      <div className="min-h-screen bg-[var(--background)]">
-        <AdminTopBar
-          adminEmail={adminEmail}
-          adminReadOnly={adminReadOnly}
-          onMenuClick={() => setMobileOpen(true)}
-        />
+      <div data-density="compact" className="flex min-h-screen bg-bg text-fg">
+        <aside className="sticky top-0 hidden h-screen w-54 shrink-0 border-r border-border bg-surface lg:block">
+          <AdminSidebar />
+        </aside>
 
-        <div className="mx-auto flex w-full max-w-[1600px] gap-6 px-4 py-4 lg:min-h-[calc(100vh-56px)] lg:items-start lg:px-6 lg:py-6">
-          <aside className="hidden lg:block lg:w-[220px] lg:shrink-0">
-            <div className="sticky top-[72px] overflow-hidden rounded-xl border border-stone-100 bg-white shadow-sm">
-              <AdminSidebar />
-            </div>
-          </aside>
-
-          <main className="min-w-0 flex-1 py-2 lg:py-4">
-            {children}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AdminTopBar
+            adminEmail={adminEmail}
+            adminReadOnly={adminReadOnly}
+            onMenuClick={() => setMobileOpen(true)}
+          />
+          <main className="mx-auto w-full min-w-0 max-w-[1280px] flex-1 px-4 py-5 lg:px-6">
+            <div className="grid min-w-0 gap-5">{children}</div>
           </main>
         </div>
 
@@ -42,12 +39,11 @@ export function AdminShell({
           open={mobileOpen}
           onOpenChange={setMobileOpen}
           title="관리 메뉴"
-          description="읽기 전용 모바일 탐색"
-          containerClassName="items-start justify-start px-0 py-0"
-          panelClassName="max-w-none w-full h-full rounded-none"
-          bodyClassName="px-0 py-0"
+          description="모바일에서는 조회용 화면으로만 제공됩니다."
+          presentation="sheet"
+          className="max-h-[88dvh] overflow-y-auto"
         >
-          <AdminSidebar onNavigate={() => setMobileOpen(false)} />
+          <AdminSidebar variant="drawer" onNavigate={() => setMobileOpen(false)} />
         </Dialog>
       </div>
     </AdminSessionProvider>

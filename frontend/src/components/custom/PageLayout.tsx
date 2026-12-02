@@ -7,7 +7,7 @@ interface PageLayoutProps {
 
 export function PageLayout({ children, className }: PageLayoutProps) {
   return (
-    <div className="bg-[var(--background)]">
+    <div className="bg-bg">
       <main
         id="main"
         className={cn(

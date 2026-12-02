@@ -7,6 +7,7 @@ import {
   ChartNoAxesColumnIncreasing,
   CreditCard,
   LayoutDashboard,
+  MapPin,
   Logs,
   Shield,
   Users,
@@ -55,57 +56,52 @@ const sections: NavSection[] = [
   },
 ];
 
-export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function AdminSidebar({
+  onNavigate,
+  variant = 'sidebar',
+}: {
+  onNavigate?: () => void;
+  variant?: 'sidebar' | 'drawer';
+}) {
   const pathname = usePathname();
+  const drawer = variant === 'drawer';
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
-      {/* Brand */}
-      <div className="shrink-0 px-4 pb-3 pt-5">
-        <p className="text-[11px] font-medium text-stone-400">AI Planner</p>
-        <p className="mt-0.5 text-sm font-bold text-stone-900">운영 콘솔</p>
-      </div>
+    <div className="flex h-full min-h-0 flex-col">
+      {drawer ? null : (
+        <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4">
+          <span aria-hidden="true" className="grid size-7 place-items-center rounded-md bg-brand-600 text-on-brand">
+            <MapPin className="size-4" />
+          </span>
+          <div className="leading-tight">
+            <p className="text-label text-fg-muted">AI Planner</p>
+            <p className="text-cell font-extrabold">운영 콘솔</p>
+          </div>
+        </div>
+      )}
 
-      <div className="mx-0 shrink-0 border-t border-stone-100" />
-
-      {/* Navigation */}
-      <nav className="min-h-0 flex-1 overflow-y-auto py-2">
+      <nav aria-label="관리 메뉴" className="min-h-0 flex-1 overflow-y-auto py-2">
         {sections.map((section) => (
           <div key={section.title} className="mb-1">
-            {/* Section header */}
-            <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400">
-              {section.title}
-            </p>
-
+            <p className="px-4 pt-3 pb-1 text-label font-bold text-fg-muted">{section.title}</p>
             {section.items.map((item) => {
-              const active =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
-
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   onClick={onNavigate}
+                  aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'group relative flex h-9 items-center gap-2.5 pl-4 pr-3 text-[13px] transition-colors duration-100',
+                    'relative flex min-h-(--ctl-md) items-center gap-2.5 px-4 text-cell transition-colors duration-(--dur-fast)',
                     active
-                      ? 'font-semibold text-[var(--brand-600)]'
-                      : 'font-normal text-stone-600 hover:text-stone-900',
+                      ? 'bg-brand-50 font-bold text-brand-700'
+                      : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
                   )}
                 >
-                  {/* Active: full-height left border, no background */}
-                  {active && (
-                    <span className="absolute inset-y-0 left-0 w-[3px] bg-[var(--brand-500)]" />
-                  )}
-                  <Icon
-                    className={cn(
-                      'h-[15px] w-[15px] shrink-0',
-                      active
-                        ? 'text-[var(--brand-500)]'
-                        : 'text-stone-400 group-hover:text-stone-600',
-                    )}
-                  />
+                  {active && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-brand-600" />}
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />
                   {item.label}
                 </Link>
               );
@@ -114,14 +110,11 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
 
-      <div className="shrink-0 border-t border-stone-100" />
-
-      {/* Footer */}
-      <div className="shrink-0 px-4 py-3">
-        <p className="text-[11px] leading-relaxed text-stone-400">
+      {drawer ? null : (
+        <p className="shrink-0 border-t border-border px-4 py-3 text-label text-fg-muted">
           모바일에서는 조회용 화면으로만 제공됩니다.
         </p>
-      </div>
+      )}
     </div>
   );
 }

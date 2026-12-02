@@ -1,11 +1,19 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { PlanItem, TYPE_ICONS } from '../../lib/types';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Maximize2, Minimize2, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/badge';
+import { TYPE_META, type PlanItemType } from '@/components/ui/type-icon';
+import { cn } from '@/lib/utils';
+import type { PlanItem } from '../../lib/types';
 
 interface MapViewProps {
   items: PlanItem[];
   polyline: [number, number][];
+  /** 목록과 지도가 함께 쓰는 선택 상태 */
+  selectedOrder: number | null;
+  onSelect: (order: number | null) => void;
 }
 
 declare global {
@@ -35,7 +43,9 @@ declare global {
 
 interface NaverMap {
   setCenter(latlng: NaverLatLng): void;
-  fitBounds(bounds: object): void;
+  panTo(latlng: NaverLatLng): void;
+  fitBounds(bounds: object, margin?: object): void;
+  autoResize?: () => void;
 }
 interface NaverLatLng {
   lat(): number;
@@ -51,19 +61,85 @@ interface NaverInfoWindow {
   open(map: NaverMap, marker: NaverMarker): void;
   close(): void;
   getMap(): NaverMap | null;
+  setContent(content: string | HTMLElement): void;
 }
 
-const TYPE_COLORS: Record<string, string> = {
-  food: '#ef4444',
-  cafe: '#f59e0b',
-  activity: '#6366f1',
-  attraction: '#8b5cf6',
-  rest: '#22c55e',
-};
+const PIN_TYPES = ['food', 'cafe', 'activity', 'attraction', 'rest'] as const;
+const pinType = (type: string): PlanItemType => ((PIN_TYPES as readonly string[]).includes(type) ? (type as PlanItemType) : 'activity');
+const pinColor = (type: string) => `var(--map-pin-${pinType(type)})`;
+const PIN_SHADOW = '0 2px 6px rgba(0,0,0,0.3)';
 
-export function MapView({ items, polyline }: MapViewProps) {
+/** 문자열 HTML 을 쓰지 않는다. 장소명/주소/시간은 전부 textContent 로 넣어 스크립트가 실행되지 않게 한다. */
+function createPin(item: PlanItem, selected: boolean): HTMLElement {
+  const el = document.createElement('div');
+  el.textContent = String(item.order);
+  el.style.cssText = [
+    `background:${pinColor(item.type)}`,
+    'color:var(--map-pin-fg)',
+    'border-radius:50%',
+    'width:32px',
+    'height:32px',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center',
+    'font-weight:800',
+    'font-size:13px',
+    'border:2px solid var(--map-ring)',
+    'cursor:pointer',
+  ].join(';');
+  stylePin(el, selected);
+  return el;
+}
+
+function stylePin(el: HTMLElement, selected: boolean) {
+  el.style.boxShadow = selected ? `0 0 0 3px var(--map-sel), ${PIN_SHADOW}` : PIN_SHADOW;
+  el.style.transform = selected ? 'scale(1.15)' : 'none';
+}
+
+function createInfo(item: PlanItem, onClose: () => void): HTMLElement {
+  const card = document.createElement('div');
+  card.style.cssText =
+    'position:relative;min-width:180px;max-width:240px;padding:12px 44px 12px 14px;border-radius:12px;background:var(--surface);color:var(--fg);border:1px solid var(--border);box-shadow:0 6px 18px rgba(0,0,0,0.2);font-family:inherit;';
+  const type = pinType(item.type);
+  const label = document.createElement('p');
+  label.textContent = TYPE_META[type].label;
+  label.style.cssText = `margin:0 0 4px;font-size:12px;font-weight:800;color:var(--type-${type})`;
+  const name = document.createElement('p');
+  name.textContent = item.name;
+  name.style.cssText = 'margin:0 0 4px;font-size:15px;font-weight:800;line-height:1.3;word-break:keep-all';
+  const time = document.createElement('p');
+  time.textContent = item.time;
+  time.style.cssText = 'margin:0 0 2px;font-size:13px;font-weight:700;color:var(--brand-700)';
+  const addr = document.createElement('p');
+  addr.textContent = item.address;
+  addr.style.cssText = 'margin:0;font-size:12px;color:var(--fg-muted)';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', '닫기');
+  close.style.cssText =
+    'position:absolute;top:0;right:0;width:44px;height:44px;border:0;background:transparent;color:var(--fg-muted);font-size:22px;line-height:1;cursor:pointer';
+  close.addEventListener('click', onClose);
+  card.append(label, name, time, addr, close);
+  return card;
+}
+
+const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<NaverMap | null>(null);
+  const applySelectionRef = useRef<(order: number | null) => void>(() => {});
+  const selectedRef = useRef(selectedOrder);
+  const onSelectRef = useRef(onSelect);
+  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    selectedRef.current = selectedOrder;
+    onSelectRef.current = onSelect;
+    applySelectionRef.current(selectedOrder);
+  }, [selectedOrder, onSelect]);
 
   useEffect(() => {
     // 인증 실패 핸들러 (문서 권장)
@@ -86,62 +162,51 @@ export function MapView({ items, polyline }: MapViewProps) {
       });
       mapInstanceRef.current = map;
 
-      // InfoWindow (공유 인스턴스 — 하나만 열림)
-      const infoWindow = new window.naver.maps.InfoWindow({ anchorSkew: true });
+      // InfoWindow (공유 인스턴스 — 하나만 열림). 기본 말풍선은 끄고 자체 카드를 쓴다.
+      const infoWindow = new window.naver.maps.InfoWindow({
+        backgroundColor: 'transparent',
+        borderWidth: 0,
+        disableAnchor: true,
+        pixelOffset: new window.naver.maps.Point(0, -8),
+      });
 
-      // 마커 생성
+      const markers = new Map<number, { marker: NaverMarker; el: HTMLElement; item: PlanItem }>();
       items.forEach((item) => {
-        const markerContent = `
-          <div style="
-            background: ${TYPE_COLORS[item.type] ?? '#6366f1'};
-            color: white;
-            border-radius: 50%;
-            width: 32px;
-            height: 32px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: bold;
-            font-size: 13px;
-            border: 2px solid white;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-            cursor: pointer;
-          ">${item.order}</div>
-        `;
-
-        const infoContent = `
-          <div style="padding:10px 14px;min-width:160px;font-family:sans-serif;">
-            <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#1e1e2e;">${item.name}</p>
-            <p style="margin:0 0 2px;font-size:12px;color:#6366f1;">${item.time}</p>
-            <p style="margin:0;font-size:11px;color:#888;">${item.address}</p>
-          </div>
-        `;
-
+        const el = createPin(item, false);
         const marker = new window.naver.maps.Marker({
           position: new window.naver.maps.LatLng(item.lat, item.lng),
           map,
-          icon: { content: markerContent, anchor: new window.naver.maps.Point(16, 16) },
+          icon: { content: el, anchor: new window.naver.maps.Point(16, 16) },
           title: item.name,
         });
-
+        markers.set(item.order, { marker, el, item });
         window.naver.maps.Event.addListener(marker, 'click', () => {
-          if (infoWindow.getMap()) {
-            infoWindow.close();
-          } else {
-            (infoWindow as unknown as { setContent: (c: string) => void }).setContent(infoContent);
-            infoWindow.open(map, marker);
-          }
+          onSelectRef.current(selectedRef.current === item.order ? null : item.order);
         });
       });
 
-      // 폴리라인
+      applySelectionRef.current = (order) => {
+        markers.forEach(({ el }, key) => stylePin(el, key === order));
+        const target = order === null ? undefined : markers.get(order);
+        if (!target) {
+          infoWindow.close();
+          return;
+        }
+        infoWindow.setContent(createInfo(target.item, () => onSelectRef.current(null)));
+        infoWindow.open(map, target.marker);
+        map.panTo(target.marker.getPosition());
+      };
+
+      // 폴리라인: 흰 외곽선 + 브랜드 경로선(토큰 값을 읽어서 쓴다. 지도 SDK 는 CSS 변수를 못 읽는다)
       if (polyline.length > 1) {
+        const path = polyline.map(([lat, lng]) => new window.naver.maps.LatLng(lat, lng));
+        new window.naver.maps.Polyline({ path, map, strokeColor: token('--map-ring'), strokeWeight: 7, strokeOpacity: 1 });
         new window.naver.maps.Polyline({
-          path: polyline.map(([lat, lng]) => new window.naver.maps.LatLng(lat, lng)),
+          path,
           map,
-          strokeColor: '#6366f1',
-          strokeWeight: 3,
-          strokeOpacity: 0.8,
+          strokeColor: token('--map-route'),
+          strokeWeight: 4,
+          strokeOpacity: 1,
           strokeStyle: 'solid',
         });
       }
@@ -154,6 +219,7 @@ export function MapView({ items, polyline }: MapViewProps) {
         bounds.extend(new window.naver.maps.LatLng(lat, lng));
       });
       map.fitBounds(bounds);
+      applySelectionRef.current(selectedRef.current);
     };
 
     if (window.naver?.maps) {
@@ -170,35 +236,130 @@ export function MapView({ items, polyline }: MapViewProps) {
     }
   }, [items, polyline]);
 
-  const hasNaverKey = !!process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
+  // 접기/크게 보기로 컨테이너 크기가 바뀌면 지도에 알린다.
+  useEffect(() => {
+    const el = mapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => mapInstanceRef.current?.autoResize?.());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  if (!hasNaverKey) {
-    return (
-      <div className="flex flex-col gap-3 rounded-xl bg-zinc-50 p-4 h-full min-h-[300px]">
-        <p className="text-sm font-medium text-zinc-500">지도 미리보기 (NAVER_MAP_CLIENT_ID 필요)</p>
-        <div className="flex flex-col gap-2">
-          {items.map((item) => (
-            <div key={item.order} className="flex items-center gap-2 text-sm">
-              <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-600">
-                {item.order}
-              </span>
-              <span>{TYPE_ICONS[item.type]}</span>
-              <span className="font-medium">{item.name}</span>
-              <span className="text-zinc-400">({item.lat.toFixed(4)}, {item.lng.toFixed(4)})</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const hasNaverKey = !!process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
+  const selectedItem = items.find((i) => i.order === selectedOrder) ?? null;
 
   return (
-    <div className="w-full rounded-xl overflow-hidden border border-zinc-200" style={{ height: '400px' }}>
+    <section aria-label="경로 지도" className="grid min-w-0 gap-2">
+      <div className="flex items-center justify-between gap-2 lg:hidden">
+        <p className="text-caption font-bold text-fg-muted">경로 · {items.length}개 장소</p>
+        <div className="flex gap-2">
+          <Button type="button" variant="ghost" size="sm" aria-expanded={!collapsed} onClick={() => setCollapsed((v) => !v)}>
+            {collapsed ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}
+            {collapsed ? '지도 펼치기' : '지도 접기'}
+          </Button>
+          {collapsed ? null : (
+            <Button type="button" variant="ghost" size="sm" aria-pressed={expanded} onClick={() => setExpanded((v) => !v)}>
+              {expanded ? <Minimize2 aria-hidden="true" className="size-4" /> : <Maximize2 aria-hidden="true" className="size-4" />}
+              {expanded ? '작게' : '크게'}
+            </Button>
+          )}
+        </div>
+      </div>
       <div
-        ref={mapRef}
-        id="naver-map"
-        style={{ width: '100%', height: '100%' }}
-      />
-    </div>
+        className={cn(
+          'relative overflow-hidden rounded-lg border-(length:--bw) border-border bg-map-land lg:block lg:h-80',
+          collapsed ? 'hidden' : expanded ? 'h-[70dvh]' : 'h-42',
+        )}
+      >
+        {hasNaverKey ? (
+          <div ref={mapRef} id="naver-map" className="absolute inset-0" />
+        ) : (
+          <MapFallback items={items} polyline={polyline} selectedOrder={selectedOrder} onSelect={onSelect} selectedItem={selectedItem} />
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** 지도 SDK 키가 없을 때(개발/장애) 쓰는 단순 경로도. 같은 선택 상태를 쓴다. */
+function MapFallback({
+  items,
+  polyline,
+  selectedOrder,
+  onSelect,
+  selectedItem,
+}: MapViewProps & { selectedItem: PlanItem | null }) {
+  const pts = [...items.map((i) => [i.lat, i.lng]), ...polyline];
+  const lats = pts.map((p) => p[0]);
+  const lngs = pts.map((p) => p[1]);
+  const minLat = Math.min(...lats);
+  const minLng = Math.min(...lngs);
+  const spanLat = Math.max(Math.max(...lats) - minLat, 1e-4);
+  const spanLng = Math.max(Math.max(...lngs) - minLng, 1e-4);
+  const x = (lng: number) => 10 + ((lng - minLng) / spanLng) * 80;
+  const y = (lat: number) => 50 - ((lat - minLat) / spanLat) * 40;
+  const line = (polyline.length > 1 ? polyline : items.map((i) => [i.lat, i.lng])).map(([la, ln]) => `${x(ln)},${y(la)}`).join(' ');
+
+  return (
+    <>
+      <svg viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full overflow-visible">
+        <rect x="-400" y="54" width="900" height="400" className="fill-map-water" />
+        <ellipse cx="78" cy="22" rx="16" ry="9" className="fill-map-park" />
+        <polyline points={line} fill="none" strokeLinejoin="round" strokeLinecap="round" className="stroke-map-road" strokeWidth="2.6" />
+        <polyline points={line} fill="none" strokeLinejoin="round" strokeLinecap="round" stroke="var(--map-route)" strokeWidth="1.2" />
+        {items.map((item) => {
+          const selected = item.order === selectedOrder;
+          return (
+            <g
+              key={item.order}
+              role="button"
+              tabIndex={0}
+              aria-pressed={selected}
+              aria-label={`${item.order}번 ${item.name}`}
+              className="cursor-pointer outline-none [&:focus-visible>circle:first-child]:stroke-focus"
+              onClick={() => onSelect(selected ? null : item.order)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelect(selected ? null : item.order);
+                }
+              }}
+            >
+              <circle cx={x(item.lng)} cy={y(item.lat)} r="8" fill="transparent" strokeWidth="0.6" />
+              <circle
+                cx={x(item.lng)}
+                cy={y(item.lat)}
+                r="3.4"
+                fill={pinColor(item.type)}
+                stroke={selected ? 'var(--map-sel)' : 'var(--map-ring)'}
+                strokeWidth={selected ? 1.2 : 0.7}
+              />
+              <text x={x(item.lng)} y={y(item.lat) + 1.3} textAnchor="middle" fontSize="3.4" fontWeight="800" fill="var(--map-pin-fg)">
+                {item.order}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="absolute bottom-2 left-3 rounded-sm bg-surface/90 px-2 py-0.5 text-label text-fg-muted">
+        지도 서비스를 불러올 수 없어 간단한 경로로 보여드려요
+      </p>
+      {selectedItem ? (
+        <div className="absolute top-3 left-3 max-w-[16rem] rounded-md border-(length:--bw) border-border bg-surface p-3 pr-11 text-fg shadow-pop">
+          <Chip type={pinType(selectedItem.type)} />
+          <p className="mt-1.5 text-[0.9375rem] font-extrabold text-balance">{selectedItem.name}</p>
+          <p className="text-caption font-bold text-brand-700">{selectedItem.time}</p>
+          <p className="text-label text-fg-muted">{selectedItem.address}</p>
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            aria-label="닫기"
+            className="absolute top-0 right-0 grid size-11 cursor-pointer place-items-center text-fg-muted hover:text-fg"
+          >
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </div>
+      ) : null}
+    </>
   );
 }

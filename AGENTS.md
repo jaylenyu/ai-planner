@@ -1,14 +1,14 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-- `backend-spring/`: Java 21 / Spring Boot 3 API (Gradle, base package `us.dateplanner`) with the AI pipeline (`ai/`), auth, admin, and services. Tests live under `backend-spring/src/test/java/`. Configuration is `backend-spring/src/main/resources/application.yml`; Flyway migrations sit in `backend-spring/src/main/resources/db/migration/`.
+- `backend/`: Java 21 / Spring Boot 3 API (Gradle, base package `us.dateplanner`) with the AI pipeline (`ai/`), auth, admin, and services. Tests live under `backend/src/test/java/`. Configuration is `backend/src/main/resources/application.yml`; Flyway migrations sit in `backend/src/main/resources/db/migration/`.
 - `frontend/`: Next.js 16 App Router app. UI components are under `src/components/`, hooks in `src/hooks/`, and library helpers (API client, auth utilities, shared types) in `src/lib/`.
-- `infra/`: Compose files, Nginx config and test-server setup. Backend deploys use `.github/workflows/deploy-spring.yml` (manual, `target=test|prod`; see `backend-spring/DEPLOY.md`); backend CI is `.github/workflows/ci-spring.yml`. Frontend CI is `ci.yml` and frontend deploys are `deploy.yml` (main) and `canary.yml`/`deploy-test.yml` (canary). Server-side `.env` and compose files live outside the repo on the EC2 host.
+- `infra/`: Compose files, Nginx config and test-server setup. CI is `.github/workflows/ci.yml`; `main` pushes deploy via `deploy.yml`, `canary` pushes only build images (`canary.yml`), and test is deployed manually (`deploy-test.yml`); manual prod rollback is `rollback-prod.yml` (see `backend/DEPLOY.md`). Server-side `.env` and compose files live outside the repo on the EC2 host.
 
 ## Build, Test, and Development Commands
-- Backend dev server: `cd backend-spring && ./gradlew bootRun` (port 4000; needs `DATABASE_URL` and `JWT_SECRET` in the environment).
-- Backend compile + tests + jar: `cd backend-spring && ./gradlew build` before commits (same as CI). No separate lint task is configured.
-- Backend tests: `cd backend-spring && ./gradlew test` (integration tests use Testcontainers PostgreSQL, so Docker is needed or they are skipped).
+- Backend dev server: `cd backend && ./gradlew bootRun` (port 4000; needs `DATABASE_URL` and `JWT_SECRET` in the environment).
+- Backend compile + tests + jar: `./gradlew build` before commits (same as CI). No separate lint task is configured.
+- Backend tests: `./gradlew test` (integration tests use Testcontainers PostgreSQL, so Docker is needed or they are skipped).
 - Frontend dev server: `cd frontend && npm run dev` (Next.js on port 3000).
 - Frontend lint: `npm run lint` (runs `eslint`).
 
