@@ -20,6 +20,7 @@ import type {
   PaymentPrepareResponse,
 } from "@/lib/types";
 import { getToken } from "@/lib/auth";
+import { tossErrorMessage } from "@/lib/toss-errors";
 
 const FEATURES = [
   "공유 일정 열람과 편집",
@@ -49,16 +50,11 @@ function SubscribePageContent() {
   const redirectedPaymentError = useMemo(() => {
     const hasFailFlag =
       searchParams.get("paymentError") === "1" ||
-      Boolean(searchParams.get("message")) ||
       Boolean(searchParams.get("code"));
 
     if (!hasFailFlag) return null;
 
-    const message =
-      searchParams.get("message") ??
-      "결제가 완료되지 않았습니다. 다른 결제 수단을 선택해 다시 시도해주세요.";
-
-    return message;
+    return tossErrorMessage(searchParams.get("code"));
   }, [searchParams]);
 
   const currentState = useMemo(
