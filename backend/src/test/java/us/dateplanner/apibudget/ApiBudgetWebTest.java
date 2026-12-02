@@ -101,10 +101,21 @@ class ApiBudgetWebTest {
         u.setIsSuspended(false);
         when(users.findById(anyString())).thenReturn(Optional.empty());
         when(users.findById("u1")).thenReturn(Optional.of(u));
+        User u2 = new User();
+        u2.setId("u2");
+        u2.setEmail("b@b.c");
+        u2.setNickname("nick2");
+        u2.setRole(Role.USER);
+        u2.setIsSuspended(false);
+        when(users.findById("u2")).thenReturn(Optional.of(u2));
     }
 
     String bearer() {
-        return "Bearer " + jwt.issueAccessToken(Map.of("email", "a@b.c", "role", "USER"), "u1");
+        return bearer("u1");
+    }
+
+    String bearer(String userId) {
+        return "Bearer " + jwt.issueAccessToken(Map.of("email", "a@b.c", "role", "USER"), userId);
     }
 
     static RequestPostProcessor from(String ip) {
@@ -161,9 +172,13 @@ class ApiBudgetWebTest {
                 .andExpect(jsonPath("$.error").doesNotExist())
                 .andExpect(header().doesNotExist("X-API-Daily-Limit"));
 
-        // other IPs are unaffected (per-IP bucket)
+        // the limit follows the user, not the IP: u1 is still blocked from another address ...
         mvc.perform(post("/api/plan/generate").with(from("10.0.0.4")).header("Authorization", bearer()))
-                .andExpect(status().isOk());
+                .andExpect(status().isTooManyRequests());
+        // ... while another user, even on the exhausted IP, has an independent allowance
+        mvc.perform(post("/api/plan/generate").with(from("10.0.0.3")).header("Authorization", bearer("u2")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-API-Daily-Used", "0"));
     }
 
     @Test
@@ -200,14 +215,14 @@ class ApiBudgetWebTest {
     }
 
     @Test
-    void 로그인한_사용자도_anonymous로_기록된다_KNOWN_DEFECT_보존() throws Exception {
+    void 로그인한_사용자는_userId로_기록된다() throws Exception {
         mvc.perform(post("/api/plan/generate").with(from("10.0.0.8")).header("Authorization", bearer())
                         .header("User-Agent", "jest"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<ApiUsage> saved = ArgumentCaptor.forClass(ApiUsage.class);
         verify(usageRepo).save(saved.capture());
-        assertThat(saved.getValue().getUserId()).isEqualTo("anonymous");
+        assertThat(saved.getValue().getUserId()).isEqualTo("u1");
         assertThat(saved.getValue().getIpAddress()).isEqualTo("10.0.0.8");
         assertThat(saved.getValue().getUserAgent()).isEqualTo("jest");
         assertThat(saved.getValue().getEndpoint()).isEqualTo("daily-limit");

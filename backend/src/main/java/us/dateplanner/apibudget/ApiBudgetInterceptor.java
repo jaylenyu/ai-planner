@@ -12,9 +12,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerInterceptor;
 import us.dateplanner.apibudget.ApiBudgetService.DailyLimitCheck;
 import us.dateplanner.health.ApiBudgetStatusProvider.Status;
+import us.dateplanner.security.AuthenticatedUser;
+import us.dateplanner.security.ClientIpResolver;
 
 /**
  * Port of ApiBudgetMiddleware. Registered only for POST /api/plan/generate and /api/plan/preview
@@ -28,9 +32,12 @@ public class ApiBudgetInterceptor implements HandlerInterceptor {
     private final ApiBudgetService budget;
     private final ObjectMapper mapper;
 
-    public ApiBudgetInterceptor(ApiBudgetService budget, ObjectMapper mapper) {
+    private final ClientIpResolver clientIp;
+
+    public ApiBudgetInterceptor(ApiBudgetService budget, ObjectMapper mapper, ClientIpResolver clientIp) {
         this.budget = budget;
         this.mapper = mapper;
+        this.clientIp = clientIp;
     }
 
     @Override
@@ -40,16 +47,19 @@ public class ApiBudgetInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        // KNOWN-DEFECT: userId is always "anonymous". The Nest middleware ran before JwtAuthGuard so request.user
-        // was never set; the budget is therefore tracked per IP only. (Also, request.user.id never existed:
-        // the guard sets userId.) Do not read the SecurityContext here until the defect is fixed deliberately.
-        String userId = ApiBudgetService.ANONYMOUS;
-        String ipAddress = request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
+        // Interceptors run after the Spring Security filter chain, so the authenticated user is known here
+        // (the Nest middleware ran before the guard and fell back to per-IP counting for everybody).
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String userId = auth != null && auth.getPrincipal() instanceof AuthenticatedUser u
+                ? u.userId()
+                : ApiBudgetService.ANONYMOUS;
+        String ipAddress = clientIp != null ? clientIp.resolve(request)
+                : request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
 
         Map<String, Object> rejection = null;
         HttpStatus rejectionStatus = null;
         try {
-            DailyLimitCheck daily = budget.checkDailyLimit(userId, ipAddress);
+            DailyLimitCheck daily = budget.tryAcquireDaily(userId, ipAddress);
             if (!daily.allowed()) {
                 log.warn("Daily limit exceeded for user {} from IP {}", userId, ipAddress);
                 rejection = new LinkedHashMap<>();
@@ -61,6 +71,7 @@ public class ApiBudgetInterceptor implements HandlerInterceptor {
             } else {
                 Status monthly = budget.checkMonthlyBudget();
                 if (!monthly.withinBudget()) {
+                    budget.releaseDaily(userId, ipAddress);
                     log.warn("Monthly API budget exceeded: ${}/{}", monthly.used(), monthly.budget());
                     rejection = new LinkedHashMap<>();
                     rejection.put("message", "Monthly API budget exhausted. Service will resume next month.");

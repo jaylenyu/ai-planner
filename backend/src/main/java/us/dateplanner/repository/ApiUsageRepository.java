@@ -20,12 +20,6 @@ public interface ApiUsageRepository extends JpaRepository<ApiUsage, String> {
 
     long countByUserIdAndEndpoint(String userId, String endpoint);
 
-    /** Prisma: OR [{userId}, {ipAddress}] + endpoint + timestamp >= since. */
-    @Query("select count(a) from ApiUsage a where (a.userId = :userId or a.ipAddress = :ip)"
-            + " and a.endpoint = :endpoint and a.timestamp >= :since")
-    long countByUserOrIp(@Param("userId") String userId, @Param("ip") String ip,
-                         @Param("endpoint") String endpoint, @Param("since") Instant since);
-
     @Query("select coalesce(sum(a.cost), 0.0) from ApiUsage a where a.timestamp >= :since")
     double sumCostSince(@Param("since") Instant since);
 

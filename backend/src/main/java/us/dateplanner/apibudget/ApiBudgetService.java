@@ -1,12 +1,14 @@
 package us.dateplanner.apibudget;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +50,13 @@ public class ApiBudgetService implements ApiBudgetStatusProvider {
     private final int dailyLimit;
     private final double monthlyBudget;
 
-    private final Map<String, Integer> dailyUsageCache = new ConcurrentHashMap<>();
+    /** Max distinct users/IPs tracked per day; entries also expire, so the map cannot grow without bound. */
+    static final int MAX_DAILY_KEYS = 50_000;
+
+    private final Cache<String, AtomicInteger> dailyUsageCache = Caffeine.newBuilder()
+            .maximumSize(MAX_DAILY_KEYS)
+            .expireAfterWrite(Duration.ofHours(26))
+            .build();
     private volatile String lastResetDate;
     private volatile String currentMonth;
     private double currentMonthUsage = 0;
@@ -74,38 +82,60 @@ public class ApiBudgetService implements ApiBudgetStatusProvider {
         cleanupOldRecords();
     }
 
-    public DailyLimitCheck checkDailyLimit(String userId, String ipAddress) {
+    /**
+     * Reserves one request of today's allowance. The compare-and-set makes check and count a single atomic step, so
+     * concurrent requests cannot overshoot the limit. {@code used} in the result is the count before this request.
+     * Authenticated callers are counted by userId only (never shared with other users behind the same IP);
+     * anonymous callers by IP.
+     */
+    public DailyLimitCheck tryAcquireDaily(String userId, String ipAddress) {
         String today = utcDate();
         if (!today.equals(lastResetDate)) {
-            dailyUsageCache.clear();
+            dailyUsageCache.invalidateAll();
             lastResetDate = today;
         }
 
-        String cacheKey = cacheKey(userId, ipAddress);
-        int usedToday = dailyUsageCache.getOrDefault(cacheKey, 0);
-
-        if (usedToday > 0) {
-            return new DailyLimitCheck(usedToday < dailyLimit, dailyLimit, usedToday, nextResetTime());
+        AtomicInteger counter = dailyUsageCache.get(cacheKey(userId, ipAddress),
+                k -> new AtomicInteger(loadDailyCount(userId, ipAddress)));
+        while (true) {
+            int used = counter.get();
+            if (used >= dailyLimit) {
+                return new DailyLimitCheck(false, dailyLimit, used, nextResetTime());
+            }
+            if (counter.compareAndSet(used, used + 1)) {
+                return new DailyLimitCheck(true, dailyLimit, used, nextResetTime());
+            }
         }
+    }
 
+    /** Number of tracked users/IPs (tests). */
+    long dailyKeyCount() {
+        dailyUsageCache.cleanUp();
+        return dailyUsageCache.estimatedSize();
+    }
+
+    /** Gives back a reservation (e.g. the monthly budget turned the request down after the daily check passed). */
+    public void releaseDaily(String userId, String ipAddress) {
+        AtomicInteger counter = dailyUsageCache.getIfPresent(cacheKey(userId, ipAddress));
+        if (counter != null) {
+            counter.updateAndGet(v -> Math.max(0, v - 1));
+        }
+    }
+
+    /** Today's persisted count, used once to seed the in-memory counter after a restart. */
+    private int loadDailyCount(String userId, String ipAddress) {
         try {
             Instant startOfDay = startOfDay();
-            long count;
-            if (ANONYMOUS.equals(userId)) {
-                // Prisma drops `{ userId: undefined }` from `OR: [{ userId }, { ipAddress }]`, leaving only the
-                // ipAddress branch (verified against the NestJS build by backend-spring/contract-diff): an anonymous
-                // caller is counted by IP alone, not against the global total.
-                count = usageRepository.countByIpAddressAndEndpointAndTimestampGreaterThanEqual(
-                        ipAddress, DAILY_LIMIT_ENDPOINT, startOfDay);
-            } else {
-                count = usageRepository.countByUserOrIp(userId, ipAddress, DAILY_LIMIT_ENDPOINT, startOfDay);
-            }
-            dailyUsageCache.put(cacheKey, (int) count);
-            return new DailyLimitCheck(count < dailyLimit, dailyLimit, (int) count, nextResetTime());
+            long count = ANONYMOUS.equals(userId)
+                    ? usageRepository.countByIpAddressAndEndpointAndTimestampGreaterThanEqual(
+                            ipAddress, DAILY_LIMIT_ENDPOINT, startOfDay)
+                    : usageRepository.countByUserIdAndEndpointAndTimestampGreaterThanEqual(
+                            userId, DAILY_LIMIT_ENDPOINT, startOfDay);
+            return (int) Math.min(count, Integer.MAX_VALUE);
         } catch (Exception e) {
+            // Fail-open for the seed only (DB down): the in-memory counter still enforces the limit from here on.
             log.error("Error checking daily limit: {}", e.getMessage());
-            // Fail-open: allow request if database is unavailable
-            return new DailyLimitCheck(true, dailyLimit, 0, nextResetTime());
+            return 0;
         }
     }
 
@@ -116,13 +146,8 @@ public class ApiBudgetService implements ApiBudgetStatusProvider {
         return new Status(round4(used), monthlyBudget, round4(Math.max(0, remaining)), used < monthlyBudget);
     }
 
-    /** Rate-limit only: increments the in-memory daily counter without a DB write. */
-    public void incrementDailyCount(String userId, String ipAddress) {
-        dailyUsageCache.merge(cacheKey(userId, ipAddress), 1, Integer::sum);
-    }
-
+    /** Persists the audit row of an admitted request (the counter was already advanced by tryAcquireDaily). */
     public void recordDailyRequest(String userId, String ipAddress, String userAgent) {
-        incrementDailyCount(userId, ipAddress);
         try {
             storeUsageRecord(userId, ipAddress, userAgent, DAILY_LIMIT_ENDPOINT, 0.0);
         } catch (Exception e) {
@@ -178,7 +203,7 @@ public class ApiBudgetService implements ApiBudgetStatusProvider {
     /** Midnight (server-local) reset of the daily counters. NestJS polled every minute for 00:00. */
     @Scheduled(cron = "0 0 0 * * *")
     public void resetDailyCache() {
-        dailyUsageCache.clear();
+        dailyUsageCache.invalidateAll();
         lastResetDate = utcDate();
         log.info("Daily usage cache reset");
     }
@@ -233,7 +258,7 @@ public class ApiBudgetService implements ApiBudgetStatusProvider {
     }
 
     private static String cacheKey(String userId, String ipAddress) {
-        return !ANONYMOUS.equals(userId) ? userId : ipAddress;
+        return !ANONYMOUS.equals(userId) ? "u:" + userId : "ip:" + ipAddress;
     }
 
     private String utcDate() {

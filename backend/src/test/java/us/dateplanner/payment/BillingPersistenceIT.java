@@ -122,10 +122,8 @@ class BillingPersistenceIT {
 
         // anonymous seed = that IP's own daily count (Prisma drops `{ userId: undefined }` from the OR, verified by
         // contract-diff against NestJS): 1.1.1.1 has no rows of its own, 8.8.8.8 has one.
-        assertThat(budget.checkDailyLimit("anonymous", "1.1.1.1").used()).isZero();
-        assertThat(budget.checkDailyLimit("anonymous", "8.8.8.8").used()).isEqualTo(1);
-        assertThat(usage.countByUserOrIp("anonymous", "8.8.8.8", "daily-limit", Instant.now().minus(1, ChronoUnit.DAYS)))
-                .isEqualTo(2);
+        assertThat(budget.tryAcquireDaily("anonymous", "1.1.1.1").used()).isZero();
+        assertThat(budget.tryAcquireDaily("anonymous", "8.8.8.8").used()).isEqualTo(1);
 
         budget.onStartup(); // reload month total (0.125; old row is outside the month) and prune > 3 months
         assertThat(budget.checkMonthlyBudget().used()).isEqualTo(0.125);

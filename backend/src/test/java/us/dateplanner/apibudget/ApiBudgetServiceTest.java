@@ -41,70 +41,117 @@ class ApiBudgetServiceTest {
     }
 
     @Test
-    void 익명_첫_요청은_IP별_DB_카운트로_캐시를_시딩하고_resetTime은_다음_자정() {
+    void 익명_첫_요청은_IP별_DB_카운트로_카운터를_시딩하고_resetTime은_다음_자정() {
         when(repo.countByIpAddressAndEndpointAndTimestampGreaterThanEqual("1.1.1.1", "daily-limit", START_OF_DAY))
                 .thenReturn(2L);
 
-        DailyLimitCheck check = service.checkDailyLimit("anonymous", "1.1.1.1");
+        DailyLimitCheck check = service.tryAcquireDaily("anonymous", "1.1.1.1");
 
         assertThat(check.allowed()).isTrue();
         assertThat(check.used()).isEqualTo(2);
         assertThat(check.limit()).isEqualTo(3);
         assertThat(check.resetTime()).isEqualTo(Instant.parse("2026-04-17T00:00:00Z"));
-        verify(repo, never()).countByUserOrIp(anyString(), anyString(), anyString(), any());
+        verify(repo, never()).countByUserIdAndEndpointAndTimestampGreaterThanEqual(anyString(), anyString(), any());
         verify(repo, never()).countByEndpointAndTimestampGreaterThanEqual(anyString(), any());
     }
 
     @Test
-    void 캐시에_값이_있으면_DB를_다시_조회하지_않고_한도에서_거부한다() {
-        service.incrementDailyCount("anonymous", "1.1.1.1");
-        service.incrementDailyCount("anonymous", "1.1.1.1");
-        service.incrementDailyCount("anonymous", "1.1.1.1");
+    void 한도에_도달하면_DB를_다시_조회하지_않고_거부한다() {
+        for (int i = 0; i < 3; i++) {
+            assertThat(service.tryAcquireDaily("anonymous", "1.1.1.1").allowed()).isTrue();
+        }
 
-        DailyLimitCheck check = service.checkDailyLimit("anonymous", "1.1.1.1");
+        DailyLimitCheck check = service.tryAcquireDaily("anonymous", "1.1.1.1");
 
         assertThat(check.allowed()).isFalse();
         assertThat(check.used()).isEqualTo(3);
+        verify(repo, org.mockito.Mockito.times(1))
+                .countByIpAddressAndEndpointAndTimestampGreaterThanEqual(anyString(), anyString(), any());
+    }
+
+    @Test
+    void 로그인_사용자는_userId로만_세고_같은_IP의_다른_사용자와_버킷을_공유하지_않는다() {
+        when(repo.countByUserIdAndEndpointAndTimestampGreaterThanEqual("u1", "daily-limit", START_OF_DAY)).thenReturn(1L);
+
+        assertThat(service.tryAcquireDaily("u1", "1.1.1.1").used()).isEqualTo(1);
+        // the same user from another IP continues the same counter
+        assertThat(service.tryAcquireDaily("u1", "2.2.2.2").used()).isEqualTo(2);
+        assertThat(service.tryAcquireDaily("u1", "2.2.2.2").allowed()).isFalse();
+
+        // another user on the SAME IP has an independent allowance
+        DailyLimitCheck other = service.tryAcquireDaily("u2", "1.1.1.1");
+        assertThat(other.allowed()).isTrue();
+        assertThat(other.used()).isZero();
         verify(repo, never()).countByIpAddressAndEndpointAndTimestampGreaterThanEqual(anyString(), anyString(), any());
     }
 
     @Test
-    void 로그인_사용자_키는_userId_익명은_IP() {
-        when(repo.countByUserOrIp("u1", "1.1.1.1", "daily-limit", START_OF_DAY)).thenReturn(1L);
+    void 동시_요청이_몰려도_한도를_넘기지_않는다() throws Exception {
+        int threads = 64;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger allowed = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.List<java.util.concurrent.Future<?>> fs = new java.util.ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            fs.add(pool.submit(() -> {
+                go.await();
+                if (service.tryAcquireDaily("u1", "1.1.1.1").allowed()) allowed.incrementAndGet();
+                return null;
+            }));
+        }
+        go.countDown();
+        for (java.util.concurrent.Future<?> f : fs) f.get();
+        pool.shutdown();
 
-        assertThat(service.checkDailyLimit("u1", "1.1.1.1").used()).isEqualTo(1);
-
-        service.incrementDailyCount("u1", "9.9.9.9");
-        assertThat(service.checkDailyLimit("u1", "2.2.2.2").used()).isEqualTo(2);
+        assertThat(allowed.get()).isEqualTo(3);
     }
 
     @Test
-    void DB_오류는_fail_open() {
+    void releaseDaily는_예약을_돌려준다() {
+        for (int i = 0; i < 3; i++) service.tryAcquireDaily("u1", "ip");
+        assertThat(service.tryAcquireDaily("u1", "ip").allowed()).isFalse();
+
+        service.releaseDaily("u1", "ip");
+
+        assertThat(service.tryAcquireDaily("u1", "ip").allowed()).isTrue();
+    }
+
+    @Test
+    void 일일_카운터_맵은_최대_키_수를_넘지_않는다() {
+        for (int i = 0; i < ApiBudgetService.MAX_DAILY_KEYS + 5_000; i++) {
+            service.tryAcquireDaily("user-" + i, "ip");
+        }
+        assertThat(service.dailyKeyCount()).isLessThanOrEqualTo(ApiBudgetService.MAX_DAILY_KEYS);
+    }
+
+    @Test
+    void DB_오류는_시딩만_fail_open이고_이후_카운터가_한도를_지킨다() {
         when(repo.countByIpAddressAndEndpointAndTimestampGreaterThanEqual(anyString(), anyString(), any()))
                 .thenThrow(new DataAccessResourceFailureException("down"));
 
-        DailyLimitCheck check = service.checkDailyLimit("anonymous", "1.1.1.1");
+        DailyLimitCheck check = service.tryAcquireDaily("anonymous", "1.1.1.1");
 
         assertThat(check.allowed()).isTrue();
         assertThat(check.used()).isZero();
+        service.tryAcquireDaily("anonymous", "1.1.1.1");
+        service.tryAcquireDaily("anonymous", "1.1.1.1");
+        assertThat(service.tryAcquireDaily("anonymous", "1.1.1.1").allowed()).isFalse();
     }
 
     @Test
-    void recordDailyRequest는_캐시를_올리고_daily_limit_행을_저장하며_저장_실패는_삼킨다() {
-        service.recordDailyRequest("anonymous", "1.1.1.1", "UA");
+    void recordDailyRequest는_daily_limit_행만_저장하고_저장_실패는_삼킨다() {
+        service.recordDailyRequest("u1", "1.1.1.1", "UA");
 
         ArgumentCaptor<ApiUsage> saved = ArgumentCaptor.forClass(ApiUsage.class);
         verify(repo).save(saved.capture());
         assertThat(saved.getValue().getEndpoint()).isEqualTo("daily-limit");
-        assertThat(saved.getValue().getUserId()).isEqualTo("anonymous");
+        assertThat(saved.getValue().getUserId()).isEqualTo("u1");
         assertThat(saved.getValue().getIpAddress()).isEqualTo("1.1.1.1");
         assertThat(saved.getValue().getUserAgent()).isEqualTo("UA");
         assertThat(saved.getValue().getCost()).isZero();
-        assertThat(service.checkDailyLimit("anonymous", "1.1.1.1").used()).isEqualTo(1);
 
         when(repo.save(any())).thenThrow(new DataAccessResourceFailureException("down"));
-        service.recordDailyRequest("anonymous", "1.1.1.1", "UA");
-        assertThat(service.checkDailyLimit("anonymous", "1.1.1.1").used()).isEqualTo(2);
+        service.recordDailyRequest("u1", "1.1.1.1", "UA");
     }
 
     @Test
@@ -154,12 +201,12 @@ class ApiBudgetServiceTest {
     @Test
     void 자정_리셋은_일일_카운터만_비운다() {
         service.trackRequest("u1", "ip", "UA", 0.5);
-        service.incrementDailyCount("anonymous", "1.1.1.1");
+        service.tryAcquireDaily("anonymous", "1.1.1.1");
 
         service.resetDailyCache();
 
         when(repo.countByIpAddressAndEndpointAndTimestampGreaterThanEqual(anyString(), anyString(), any())).thenReturn(0L);
-        assertThat(service.checkDailyLimit("anonymous", "1.1.1.1").used()).isZero();
+        assertThat(service.tryAcquireDaily("anonymous", "1.1.1.1").used()).isZero();
         assertThat(service.checkMonthlyBudget().used()).isEqualTo(0.5);
     }
 
