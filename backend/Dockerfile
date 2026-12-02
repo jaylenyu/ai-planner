@@ -5,7 +5,7 @@
 # 마이그레이션은 앱 기동 시 Flyway가 수행하므로 별도 단계가 없다.
 
 # Stage 1: Build
-FROM eclipse-temurin:21-jdk-alpine AS builder
+FROM eclipse-temurin:25-jdk-alpine AS builder
 WORKDIR /workspace
 
 # 의존성 레이어 캐시: 빌드 스크립트/래퍼만 먼저 복사해 의존성을 받는다
@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/root/.gradle \
  && java -Djarmode=tools -jar app.jar extract --destination /workspace/extracted
 
 # Stage 2: Runtime
-FROM eclipse-temurin:21-jre-alpine AS runner
+FROM eclipse-temurin:25-jre-alpine AS runner
 WORKDIR /app
 
 RUN addgroup -g 1001 -S app && adduser -S app -u 1001 -G app \
