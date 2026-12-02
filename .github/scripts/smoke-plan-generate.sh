@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spring(JVM) 백엔드 컨테이너용 스모크 테스트 (서버에서 실행, 기존 node/prisma 의존 대체).
+# Spring(JVM) 백엔드 컨테이너용 스모크 테스트 (서버에서 실행).
 #
 # 사용: smoke-plan-generate.sh <backend-container> <postgres-container>
 # 환경변수:

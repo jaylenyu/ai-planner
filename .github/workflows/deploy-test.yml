@@ -1,10 +1,21 @@
-name: Deploy to Test (canary)
+name: Deploy to Test (manual)
 
+# 수동 실행 전용 (workflow_dispatch). canary 브랜치 push 로 자동 실행하지 않는다.
+# 이유: 서버가 t3.micro(RAM 916MB)라 prod Spring(약 250MB)과 test Spring(약 260MB) + test 프론트(약 40MB)를
+#       동시에 켜면 스왑이 폭주해 prod 가 느려진다. test 스택은 평소 정지 상태가 의도다.
+#       canary.yml 은 :canary 이미지를 빌드/푸시만 한다. test 를 확인할 때만 이 워크플로를 실행하고, 끝나면 내린다
+#       (내리는 방법은 backend/DEPLOY.md 의 test 스택 절).
 on:
-  workflow_run:
-    workflows: ["Deploy Canary"]
-    types: [completed]
-    branches: [canary]
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: 'test 백엔드(:canary) 갱신'
+        type: boolean
+        default: true
+      frontend:
+        description: 'test 프론트(:canary) 갱신'
+        type: boolean
+        default: true
 
 env:
   REGISTRY: ghcr.io
@@ -13,39 +24,37 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 concurrency:
-  group: deploy-test-${{ github.ref }}
-  cancel-in-progress: true
+  group: deploy-test
+  cancel-in-progress: false
 
 jobs:
   deploy:
     name: Deploy to EC2 (test.date-planner.us)
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     steps:
-      - name: Get changed paths from triggering workflow
-        id: changed
-        uses: actions/github-script@v7
+      - name: Memory warning (prod must not be starved)
+        uses: appleboy/ssh-action@v1
         with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
           script: |
-            const run = context.payload.workflow_run;
-            const jobs = await github.rest.actions.listJobsForWorkflowRun({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              run_id: run.id,
-            });
-            const backendBuilt = jobs.data.jobs.some(
-              (j) => j.name === 'Build & Push Canary Backend Image' && j.conclusion === 'success'
-            );
-            const frontendBuilt = jobs.data.jobs.some(
-              (j) => j.name === 'Build & Push Canary Frontend Image' && j.conclusion === 'success'
-            );
-            core.setOutput('backend_changed', backendBuilt ? 'true' : 'false');
-            core.setOutput('frontend_changed', frontendBuilt ? 'true' : 'false');
+            set -euo pipefail
+            echo "================================================================"
+            echo "WARNING: 서버는 t3.micro(RAM 916MB). prod Spring(약 250MB) + test Spring(약 260MB) + test 프론트(약 40MB)"
+            echo "         동시 구동은 스왑 폭주로 prod 응답 지연을 일으킬 수 있다. test 확인이 끝나면 즉시 내릴 것:"
+            echo "         docker stop ai-planner-backend-test ai-planner-frontend-test"
+            echo "================================================================"
+            if docker ps --format '{{.Names}}' | grep -qx ai-planner-backend; then
+              echo "[warn] prod backend(ai-planner-backend) 가 실행 중입니다. 지금 test 스택을 올리면 prod 와 메모리를 나눠 씁니다."
+            fi
+            free -m
+            docker stats --no-stream
 
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Prepare GA4 service account file
         id: ga4_credentials
@@ -147,15 +156,15 @@ jobs:
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: 22
-          timeout: 120s
+          timeout: 300s
           script: |
             set -euo pipefail
             STACK_DIR=/srv/apps/ai-planner-test
             COMPOSE_FILE=$STACK_DIR/compose.yml
             ENV_FILE=$STACK_DIR/.env
             PROD_ENV_FILE=/srv/apps/ai-planner/.env
-            BACKEND_CHANGED=${{ steps.changed.outputs.backend_changed }}
-            FRONTEND_CHANGED=${{ steps.changed.outputs.frontend_changed }}
+            BACKEND_CHANGED=${{ inputs.backend }}
+            FRONTEND_CHANGED=${{ inputs.frontend }}
 
             upsert_env() {
               local key="$1"
@@ -245,7 +254,7 @@ jobs:
             echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
             sudo journalctl --vacuum-size=100M 2>/dev/null || true
-            docker image prune -af >/dev/null 2>&1 || true
+            docker image prune -f >/dev/null 2>&1 || true   # -a 금지: prod 롤백용 이미지가 같은 서버에 있다
 
             SERVICES=""
             if [ "$BACKEND_CHANGED" = "true" ]; then
@@ -274,12 +283,12 @@ jobs:
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: 22
-          timeout: 180s
+          timeout: 240s
           script: |
             set -euo pipefail
-            BACKEND_CHANGED=${{ steps.changed.outputs.backend_changed }}
-            FRONTEND_CHANGED=${{ steps.changed.outputs.frontend_changed }}
-            MAX_RETRY=20
+            BACKEND_CHANGED=${{ inputs.backend }}
+            FRONTEND_CHANGED=${{ inputs.frontend }}
+            MAX_RETRY=40
 
             wait_for_health() {
               CONTAINER_NAME="$1"
@@ -318,8 +327,21 @@ jobs:
               done
             fi
 
-      - name: Smoke test
-        if: ${{ steps.changed.outputs.backend_changed == 'true' }}
+      - name: Upload smoke script
+        if: ${{ inputs.backend }}
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          source: .github/scripts/smoke-plan-generate.sh
+          target: /tmp/
+          strip_components: 2
+          overwrite: true
+
+      - name: Smoke test (SMOKE_STRICT=0)
+        if: ${{ inputs.backend }}
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.EC2_HOST }}
@@ -327,26 +349,8 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           port: 22
           timeout: 180s
+          command_timeout: 4m
           script: |
-            set -e
-            START_TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-
-            TOKEN=$(docker exec ai-planner-backend-test node -e "const {PrismaClient}=require('@prisma/client'); const jwt=require('jsonwebtoken'); (async()=>{ const prisma=new PrismaClient(); const user=await prisma.user.findFirst({select:{id:true,email:true}}); if(!user){console.log('NO_USER_SKIP'); process.exit(0);} if(!process.env.JWT_SECRET){console.error('NO_JWT_SECRET'); process.exit(3);} const token=jwt.sign({sub:user.id,email:user.email}, process.env.JWT_SECRET, {expiresIn:'10m'}); console.log(token); await prisma.\$disconnect(); })().catch(async(e)=>{console.error(e?.message||e); process.exit(4);});")
-
-            if [ -z "$TOKEN" ] || [ "$TOKEN" = "NO_USER_SKIP" ]; then
-              echo "[smoke] No users in test DB — skipping smoke test"
-              exit 0
-            fi
-
-            docker exec -e TOKEN="$TOKEN" ai-planner-backend-test node -e "(async()=>{const r=await fetch('http://localhost:4000/api/plan/generate',{method:'POST',headers:{Authorization:'Bearer '+process.env.TOKEN,'Content-Type':'application/json'},body:JSON.stringify({rawInput:'연남동에서 피자 먹고 싶어.',mode:'date'})}); if(!r.ok){console.error('SMOKE_STATUS_'+r.status); process.exit(1);} console.log('SMOKE_STATUS_'+r.status);})().catch((e)=>{console.error(e?.message||e);process.exit(1);});"
-
-            sleep 2
-            LOGS=$(docker logs --since "$START_TS" ai-planner-backend-test 2>&1 || true)
-            echo "$LOGS" | tail -120
-
-            if echo "$LOGS" | grep -q "Kakao REST API 키 없음"; then
-              echo "[smoke] FAIL: Kakao REST API key warning exists"
-              exit 1
-            fi
-
-            echo "[smoke] PASS"
+            set -euo pipefail
+            SMOKE_STRICT=0 bash /tmp/smoke-plan-generate.sh ai-planner-backend-test ai-planner-postgres
+            rm -f /tmp/smoke-plan-generate.sh

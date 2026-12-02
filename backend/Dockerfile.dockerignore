@@ -1,0 +1,16 @@
+# 저장소 루트 컨텍스트용 (BuildKit이 Dockerfile 옆의 <name>.dockerignore를 사용)
+.git
+.github
+.claude
+frontend
+docs
+infra
+scripts
+node_modules
+backend/build
+backend/.gradle
+backend/bin
+backend/data
+backend/scripts
+backend/memtest
+**/.env*
