@@ -17,8 +17,14 @@ on:
       - '.github/scripts/prod-deploy.sh'
       - '.github/scripts/smoke-plan-generate.sh'
 
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
+  # 공개 admin 로그인은 저장소 변수(vars.ADMIN_PUBLIC_LOGIN_ENABLED)가 정확히 'true' 일 때만 켠다. 변수가 없으면 꺼짐.
+  # 빌드 인자(NEXT_PUBLIC_*)와 서버 env(ADMIN_PUBLIC_LOGIN_ENABLED, SEED_PUBLIC_ADMIN_*) 모두 이 값을 따른다.
+  ADMIN_PUBLIC_LOGIN_ENABLED: ${{ vars.ADMIN_PUBLIC_LOGIN_ENABLED == 'true' && 'true' || 'false' }}
   IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/ai-planner-backend
   IMAGE_FRONTEND: ghcr.io/${{ github.repository_owner }}/ai-planner-frontend
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
@@ -36,10 +42,11 @@ jobs:
       frontend_changed: ${{ steps.filter.outputs.frontend }}
       backend_changed: ${{ steps.filter.outputs.backend }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: dorny/paths-filter@v3
+          persist-credentials: false
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         with:
           filters: |
@@ -57,17 +64,19 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       # :latest 를 덮어쓰기 전에 NestJS 롤백 이미지(:nestjs-rollback)가 레지스트리에 있는지 확인한다.
       # 태그가 없고 :latest 가 아직 NestJS 이미지(JAVA_OPTS 없음)면 덮어쓸 때 NestJS 이미지를 잃으므로 중단한다.
@@ -86,7 +95,7 @@ jobs:
           echo "::warning::${IMAGE_BACKEND}:nestjs-rollback 태그가 없습니다 (:latest 는 이미 Spring). NestJS 긴급 롤백 불가 상태입니다."
 
       - name: Build and push backend image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
         with:
           context: .
           file: backend/Dockerfile
@@ -104,27 +113,22 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          persist-credentials: false
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build and push frontend image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
         with:
           context: ./frontend
           push: true
@@ -134,7 +138,10 @@ jobs:
             NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=${{ secrets.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID }}
             NEXT_PUBLIC_TOSS_CLIENT_KEY=${{ secrets.NEXT_PUBLIC_TOSS_CLIENT_KEY }}
             NEXT_PUBLIC_SENTRY_DSN=${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
-            NEXT_PUBLIC_ADMIN_PUBLIC_LOGIN_ENABLED=true
+            NEXT_PUBLIC_ADMIN_PUBLIC_LOGIN_ENABLED=${{ env.ADMIN_PUBLIC_LOGIN_ENABLED }}
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            REQUIRE_PUBLIC_ENV=${{ vars.REQUIRE_PUBLIC_ENV || '0' }}
             NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
             SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
             SENTRY_ORG=${{ secrets.SENTRY_ORG }}
@@ -146,6 +153,11 @@ jobs:
     name: Deploy to EC2
     runs-on: ubuntu-latest
     needs: [changes, build-backend, build-frontend]
+    # production Environment: 보호 규칙(필수 리뷰어, main 만 배포 허용)은 GitHub 설정에서 건다(docs/security/user-checklist.md)
+    environment: production
+    permissions:
+      contents: read
+      packages: read # 서버가 GITHUB_TOKEN 으로 GHCR 에서 pull 한다
     if: |
       always() &&
       !contains(needs.*.result, 'failure') &&
@@ -153,14 +165,17 @@ jobs:
       (needs.changes.outputs.frontend_changed == 'true' || needs.changes.outputs.backend_changed == 'true')
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Upload deploy and smoke scripts
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           source: .github/scripts/prod-deploy.sh,.github/scripts/smoke-plan-generate.sh
           target: /tmp/
@@ -168,11 +183,12 @@ jobs:
           overwrite: true
 
       - name: "Precheck (read-only)"
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 3m
@@ -182,11 +198,12 @@ jobs:
 
       - name: "DB backup (pg_dump aiplanner)"
         if: needs.changes.outputs.backend_changed == 'true'
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 8m
@@ -235,11 +252,12 @@ jobs:
           fi
 
       - name: Ensure prod secret directory exists
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           script: |
@@ -248,11 +266,12 @@ jobs:
 
       - name: Sync GA4 service account to EC2
         if: steps.ga4_credentials.outputs.created == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           source: .deploy-secrets/ga4-sa.json
           target: /srv/apps/ai-planner/secrets/
@@ -260,11 +279,12 @@ jobs:
           overwrite: true
 
       - name: Sync prod compose.yml to EC2
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           source: infra/docker-compose.ai-planner.prod.yml
           target: /srv/apps/ai-planner/
@@ -272,11 +292,12 @@ jobs:
           overwrite: true
 
       - name: Rename synced compose to compose.yml
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           script: |
@@ -288,26 +309,52 @@ jobs:
             fi
 
       - name: Update env file
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        # 시크릿은 스크립트 본문에 보간하지 않고 env -> envs 로 전달한다(스크립트 인젝션/로그 노출 방지).
+        env:
+          NEXT_PUBLIC_TOSS_CLIENT_KEY: ${{ secrets.NEXT_PUBLIC_TOSS_CLIENT_KEY }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          ADMIN_PUBLIC_LOGIN_ENABLED: ${{ env.ADMIN_PUBLIC_LOGIN_ENABLED }}
+          SEED_PUBLIC_ADMIN_EMAIL: ${{ env.ADMIN_PUBLIC_LOGIN_ENABLED == 'true' && secrets.SEED_PUBLIC_ADMIN_EMAIL || '' }}
+          SEED_PUBLIC_ADMIN_PASSWORD: ${{ env.ADMIN_PUBLIC_LOGIN_ENABLED == 'true' && secrets.SEED_PUBLIC_ADMIN_PASSWORD || '' }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          TOSS_SECRET_KEY: ${{ secrets.TOSS_SECRET_KEY }}
+          TOSS_WEBHOOK_SECRET: ${{ secrets.TOSS_WEBHOOK_SECRET }}
+          EMAIL_HOST: ${{ secrets.EMAIL_HOST }}
+          EMAIL_PORT: ${{ secrets.EMAIL_PORT }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 120s
+          envs: NEXT_PUBLIC_TOSS_CLIENT_KEY,NEXT_PUBLIC_SENTRY_DSN,SENTRY_DSN,SENTRY_AUTH_TOKEN,SENTRY_ORG,SENTRY_PROJECT,ADMIN_PUBLIC_LOGIN_ENABLED,SEED_PUBLIC_ADMIN_EMAIL,SEED_PUBLIC_ADMIN_PASSWORD,AWS_REGION,AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,TOSS_SECRET_KEY,TOSS_WEBHOOK_SECRET,EMAIL_HOST,EMAIL_PORT,EMAIL_USER,EMAIL_PASS,EMAIL_FROM,GA4_PROPERTY_ID
           script: |
             set -euo pipefail
+            umask 077
             STACK_DIR=/srv/apps/ai-planner
             COMPOSE_FILE=$STACK_DIR/compose.yml
             ENV_FILE=$STACK_DIR/.env
 
+            # 값은 프로세스 인자(awk -v)가 아니라 환경변수(ENVIRON)로 awk 에 넘긴다(ps 노출 방지, 백슬래시 해석 방지).
             upsert_env() {
               local key="$1"
               local value="$2"
               local tmp="${ENV_FILE}.tmp"
               touch "$ENV_FILE"
-              awk -v key="$key" -v value="$value" -F= '
-                BEGIN { found = 0 }
+              UPSERT_KEY="$key" UPSERT_VALUE="$value" awk -F= '
+                BEGIN { found = 0; key = ENVIRON["UPSERT_KEY"]; value = ENVIRON["UPSERT_VALUE"] }
                 $1 == key { print key "=" value; found = 1; next }
                 { print }
                 END { if (!found) print key "=" value }
@@ -337,7 +384,8 @@ jobs:
               local key="$1"
               local tmp="${ENV_FILE}.tmp"
               touch "$ENV_FILE"
-              awk -v key="$key" '
+              REMOVE_KEY="$key" awk '
+                BEGIN { key = ENVIRON["REMOVE_KEY"] }
                 index($0, key "=") == 1 {
                   skipping = ($0 ~ /-----BEGIN .*PRIVATE KEY-----/ && $0 !~ /-----END .*PRIVATE KEY-----/)
                   next
@@ -351,37 +399,40 @@ jobs:
               mv "$tmp" "$ENV_FILE"
             }
 
-            upsert_env NEXT_PUBLIC_TOSS_CLIENT_KEY '${{ secrets.NEXT_PUBLIC_TOSS_CLIENT_KEY }}'
-            upsert_env NEXT_PUBLIC_SENTRY_DSN '${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}'
-            upsert_env SENTRY_DSN '${{ secrets.SENTRY_DSN }}'
-            upsert_env SENTRY_AUTH_TOKEN '${{ secrets.SENTRY_AUTH_TOKEN }}'
-            upsert_env SENTRY_ORG '${{ secrets.SENTRY_ORG }}'
-            upsert_env SENTRY_PROJECT '${{ secrets.SENTRY_PROJECT }}'
-            upsert_env SEED_ADMIN_EMAIL '${{ secrets.SEED_ADMIN_EMAIL }}'
-            upsert_env SEED_ADMIN_PASSWORD '${{ secrets.SEED_ADMIN_PASSWORD }}'
-            upsert_env SEED_PUBLIC_ADMIN_EMAIL '${{ secrets.SEED_PUBLIC_ADMIN_EMAIL }}'
-            upsert_env SEED_PUBLIC_ADMIN_PASSWORD '${{ secrets.SEED_PUBLIC_ADMIN_PASSWORD }}'
-            upsert_env ADMIN_PUBLIC_LOGIN_ENABLED 'true'
-            upsert_env AWS_REGION '${{ secrets.AWS_REGION }}'
-            upsert_env AWS_ACCESS_KEY_ID '${{ secrets.AWS_ACCESS_KEY_ID }}'
-            upsert_env AWS_SECRET_ACCESS_KEY '${{ secrets.AWS_SECRET_ACCESS_KEY }}'
+            upsert_env NEXT_PUBLIC_TOSS_CLIENT_KEY "${NEXT_PUBLIC_TOSS_CLIENT_KEY:-}"
+            upsert_env NEXT_PUBLIC_SENTRY_DSN "${NEXT_PUBLIC_SENTRY_DSN:-}"
+            upsert_env SENTRY_DSN "${SENTRY_DSN:-}"
+            upsert_env SENTRY_AUTH_TOKEN "${SENTRY_AUTH_TOKEN:-}"
+            upsert_env SENTRY_ORG "${SENTRY_ORG:-}"
+            upsert_env SENTRY_PROJECT "${SENTRY_PROJECT:-}"
+            # 관리자 seed(SEED_ADMIN_*)는 배포에서 다루지 않는다. 수동 워크플로 seed-admin.yml 만 쓴다.
+            # 공개 admin 로그인: 변수가 true 일 때만 켜고(BFF 라우트가 SEED_PUBLIC_ADMIN_* 를 읽는다),
+            # 꺼져 있으면 서버 .env 에서 공개 계정 자격증명도 제거한다.
+            upsert_env ADMIN_PUBLIC_LOGIN_ENABLED "${ADMIN_PUBLIC_LOGIN_ENABLED:-false}"
+            if [ "${ADMIN_PUBLIC_LOGIN_ENABLED:-false}" = "true" ]; then
+              upsert_env SEED_PUBLIC_ADMIN_EMAIL "${SEED_PUBLIC_ADMIN_EMAIL:-}"
+              upsert_env SEED_PUBLIC_ADMIN_PASSWORD "${SEED_PUBLIC_ADMIN_PASSWORD:-}"
+            else
+              remove_env SEED_PUBLIC_ADMIN_EMAIL
+              remove_env SEED_PUBLIC_ADMIN_PASSWORD
+            fi
+            upsert_env AWS_REGION "${AWS_REGION:-}"
+            upsert_env AWS_ACCESS_KEY_ID "${AWS_ACCESS_KEY_ID:-}"
+            upsert_env AWS_SECRET_ACCESS_KEY "${AWS_SECRET_ACCESS_KEY:-}"
             upsert_env CLOUDWATCH_LOG_GROUP_BACKEND '/ai-planner/backend'
             upsert_env CLOUDWATCH_LOG_GROUP_FRONTEND '/ai-planner/frontend'
             upsert_env BACKEND_URL 'http://ai-planner-backend:4000'
-            upsert_env TOSS_SECRET_KEY '${{ secrets.TOSS_SECRET_KEY }}'
-            upsert_env TOSS_WEBHOOK_SECRET '${{ secrets.TOSS_WEBHOOK_SECRET }}'
-            upsert_env_if_present EMAIL_HOST '${{ secrets.EMAIL_HOST }}'
-            upsert_env_if_present EMAIL_PORT '${{ secrets.EMAIL_PORT }}'
-            upsert_env_if_present EMAIL_USER '${{ secrets.EMAIL_USER }}'
-            upsert_env_if_present EMAIL_PASS '${{ secrets.EMAIL_PASS }}'
-            upsert_env_if_present EMAIL_FROM '${{ secrets.EMAIL_FROM }}'
-            upsert_env_if_present GA4_PROPERTY_ID '${{ secrets.GA4_PROPERTY_ID }}'
+            upsert_env TOSS_SECRET_KEY "${TOSS_SECRET_KEY:-}"
+            upsert_env TOSS_WEBHOOK_SECRET "${TOSS_WEBHOOK_SECRET:-}"
+            upsert_env_if_present EMAIL_HOST "${EMAIL_HOST:-}"
+            upsert_env_if_present EMAIL_PORT "${EMAIL_PORT:-}"
+            upsert_env_if_present EMAIL_USER "${EMAIL_USER:-}"
+            upsert_env_if_present EMAIL_PASS "${EMAIL_PASS:-}"
+            upsert_env_if_present EMAIL_FROM "${EMAIL_FROM:-}"
+            upsert_env_if_present GA4_PROPERTY_ID "${GA4_PROPERTY_ID:-}"
             remove_env GA4_CLIENT_EMAIL
             remove_multiline_env GA4_PRIVATE_KEY
-
-            mkdir -p "$STACK_DIR/secrets"
-            touch "$STACK_DIR/secrets/ga4-sa.json"
-            chmod 400 "$STACK_DIR/secrets/ga4-sa.json" || true
+            chmod 600 "$ENV_FILE" || true
 
             mkdir -p "$STACK_DIR/secrets"
             touch "$STACK_DIR/secrets/ga4-sa.json"
@@ -390,16 +441,17 @@ jobs:
             docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config >/dev/null
 
       - name: "Pre-pull images"
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         env:
           BACKEND_IMAGE: ${{ needs.changes.outputs.backend_changed == 'true' && format('{0}:{1}', env.IMAGE_BACKEND, github.sha) || '' }}
-          FRONTEND_IMAGE: ${{ needs.changes.outputs.frontend_changed == 'true' && format('{0}:latest', env.IMAGE_FRONTEND) || '' }}
+          FRONTEND_IMAGE: ${{ needs.changes.outputs.frontend_changed == 'true' && format('{0}:{1}', env.IMAGE_FRONTEND, github.sha) || '' }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 8m
@@ -411,11 +463,12 @@ jobs:
 
       - name: "Free memory (stop test containers)"
         if: needs.changes.outputs.backend_changed == 'true'
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 3m
@@ -426,13 +479,14 @@ jobs:
       - name: "Replace backend (Spring)"
         id: replace
         if: needs.changes.outputs.backend_changed == 'true'
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         env:
           BACKEND_IMAGE: ${{ needs.changes.outputs.backend_changed == 'true' && format('{0}:{1}', env.IMAGE_BACKEND, github.sha) || '' }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 8m
@@ -444,11 +498,12 @@ jobs:
 
       - name: "Verify container env"
         if: needs.changes.outputs.backend_changed == 'true'
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 3m
@@ -458,11 +513,12 @@ jobs:
 
       - name: "Readonly smoke (server)"
         if: needs.changes.outputs.backend_changed == 'true'
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 4m
@@ -488,13 +544,14 @@ jobs:
 
       - name: "Update frontend"
         if: needs.changes.outputs.frontend_changed == 'true'
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         env:
-          FRONTEND_IMAGE: ${{ needs.changes.outputs.frontend_changed == 'true' && format('{0}:latest', env.IMAGE_FRONTEND) || '' }}
+          FRONTEND_IMAGE: ${{ needs.changes.outputs.frontend_changed == 'true' && format('{0}:{1}', env.IMAGE_FRONTEND, github.sha) || '' }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 5m
@@ -505,12 +562,13 @@ jobs:
             bash /tmp/prod-deploy.sh frontend
 
       - name: "Record resources and observation commands"
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         continue-on-error: true
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 3m
@@ -521,7 +579,7 @@ jobs:
 
       - name: "Auto rollback to previous backend image"
         if: ${{ (failure() || cancelled()) && steps.replace.conclusion != 'skipped' && steps.verified.conclusion != 'success' }}
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         env:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -529,6 +587,7 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           command_timeout: 8m

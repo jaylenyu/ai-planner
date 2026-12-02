@@ -5,3 +5,9 @@ node_modules
 npm-debug.log*
 Dockerfile*
 README.md
+.env*
+**/.env*
+.deploy-secrets
+**/.deploy-secrets
+*.pem
+**/*.pem

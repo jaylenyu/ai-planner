@@ -1,13 +1,20 @@
 name: Deploy to Test (manual)
 
-# 수동 실행 전용 (workflow_dispatch). canary 브랜치 push 로 자동 실행하지 않는다.
+# 수동 실행 전용 (workflow_dispatch + confirm 입력). canary 브랜치 push 로 자동 실행하지 않는다.
 # 이유: 서버가 t3.micro(RAM 916MB)라 prod Spring(약 250MB)과 test Spring(약 260MB) + test 프론트(약 40MB)를
 #       동시에 켜면 스왑이 폭주해 prod 가 느려진다. test 스택은 평소 정지 상태가 의도다.
-#       canary.yml 은 :canary 이미지를 빌드/푸시만 한다. test 를 확인할 때만 이 워크플로를 실행하고, 끝나면 내린다
+#       canary.yml(수동)은 :canary 이미지를 빌드/푸시만 한다. test 를 확인할 때만 이 워크플로를 실행하고, 끝나면 내린다
 #       (내리는 방법은 backend/DEPLOY.md 의 test 스택 절).
+# 시크릿 분리: test 는 prod 와 같은 JWT_SECRET/AWS_*/TOSS_*/SEED_* 를 쓰지 않는다. TEST_* 시크릿만 사용하며,
+#              필수 TEST_* 시크릿이 하나라도 비어 있으면 서버에 접속하기 전에 실패한다(prod 값/서버의 prod .env 로 폴백하지 않음).
+#              서버 test .env 가 prod 비밀과 같은 값을 가지면(과거 cp 복사 잔재) 기동 전에 실패한다.
 on:
   workflow_dispatch:
     inputs:
+      confirm:
+        description: '정확히 DEPLOY-TEST 입력 (canary 브랜치에서만 실행됨)'
+        type: string
+        default: ''
       backend:
         description: 'test 백엔드(:canary) 갱신'
         type: boolean
@@ -16,6 +23,9 @@ on:
         description: 'test 프론트(:canary) 갱신'
         type: boolean
         default: true
+
+permissions:
+  contents: read
 
 env:
   REGISTRY: ghcr.io
@@ -28,16 +38,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Validate confirm, ref and TEST_* secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate inputs and required secrets
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          REF: ${{ github.ref }}
+          TEST_JWT_SECRET: ${{ secrets.TEST_JWT_SECRET }}
+          TEST_AWS_REGION: ${{ secrets.TEST_AWS_REGION }}
+          TEST_AWS_ACCESS_KEY_ID: ${{ secrets.TEST_AWS_ACCESS_KEY_ID }}
+          TEST_AWS_SECRET_ACCESS_KEY: ${{ secrets.TEST_AWS_SECRET_ACCESS_KEY }}
+          TEST_TOSS_SECRET_KEY: ${{ secrets.TEST_TOSS_SECRET_KEY }}
+          TEST_TOSS_WEBHOOK_SECRET: ${{ secrets.TEST_TOSS_WEBHOOK_SECRET }}
+          TEST_EMAIL_HOST: ${{ secrets.TEST_EMAIL_HOST }}
+          TEST_EMAIL_PORT: ${{ secrets.TEST_EMAIL_PORT }}
+          TEST_EMAIL_USER: ${{ secrets.TEST_EMAIL_USER }}
+          TEST_EMAIL_PASS: ${{ secrets.TEST_EMAIL_PASS }}
+          TEST_EMAIL_FROM: ${{ secrets.TEST_EMAIL_FROM }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "DEPLOY-TEST" ]; then
+            echo "::error::confirm 이 정확히 DEPLOY-TEST 여야 합니다. 실행하지 않고 중단합니다."
+            exit 1
+          fi
+          if [ "$REF" != "refs/heads/canary" ]; then
+            echo "::error::canary 브랜치에서만 실행할 수 있습니다 (현재 ref: $REF)."
+            exit 1
+          fi
+          missing=""
+          for name in TEST_JWT_SECRET TEST_AWS_REGION TEST_AWS_ACCESS_KEY_ID TEST_AWS_SECRET_ACCESS_KEY \
+            TEST_TOSS_SECRET_KEY TEST_TOSS_WEBHOOK_SECRET \
+            TEST_EMAIL_HOST TEST_EMAIL_PORT TEST_EMAIL_USER TEST_EMAIL_PASS TEST_EMAIL_FROM; do
+            if [ -z "${!name:-}" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::필수 test 시크릿이 없습니다(prod 값으로 폴백하지 않고 중단):$missing"
+            exit 1
+          fi
+
   deploy:
     name: Deploy to EC2 (test.date-planner.us)
     runs-on: ubuntu-latest
+    needs: [validate]
+    permissions:
+      contents: read
+      packages: read # 서버가 GITHUB_TOKEN 으로 GHCR 에서 pull 한다
     steps:
       - name: Memory warning (prod must not be starved)
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           script: |
@@ -54,54 +111,32 @@ jobs:
             docker stats --no-stream
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Prepare GA4 service account file
         id: ga4_credentials
         env:
-          GA4_SA_JSON: ${{ secrets.GA4_SA_JSON }}
-          GA4_CLIENT_EMAIL: ${{ secrets.GA4_CLIENT_EMAIL }}
-          GA4_PRIVATE_KEY: ${{ secrets.GA4_PRIVATE_KEY }}
+          TEST_GA4_SA_JSON: ${{ secrets.TEST_GA4_SA_JSON }}
         run: |
           set -euo pipefail
           mkdir -p .deploy-secrets
-          if node <<'NODE'
-          const fs = require('fs');
-          const outputPath = '.deploy-secrets/ga4-sa.json';
-          const rawJson = process.env.GA4_SA_JSON?.trim();
-          const clientEmail = process.env.GA4_CLIENT_EMAIL?.trim();
-          const privateKey = process.env.GA4_PRIVATE_KEY;
-
-          if (rawJson) {
-            JSON.parse(rawJson);
-            fs.writeFileSync(outputPath, rawJson.endsWith('\n') ? rawJson : `${rawJson}\n`, { mode: 0o600 });
-            process.exit(0);
-          }
-
-          if (clientEmail && privateKey) {
-            const credentials = {
-              type: 'service_account',
-              client_email: clientEmail,
-              private_key: privateKey.replace(/\\n/g, '\n'),
-            };
-            fs.writeFileSync(outputPath, `${JSON.stringify(credentials, null, 2)}\n`, { mode: 0o600 });
-            process.exit(0);
-          }
-
-          process.exit(1);
-          NODE
-          then
+          if [ -n "${TEST_GA4_SA_JSON//[[:space:]]/}" ]; then
+            printf '%s\n' "$TEST_GA4_SA_JSON" | jq -e . >/dev/null
+            (umask 077; printf '%s\n' "$TEST_GA4_SA_JSON" > .deploy-secrets/ga4-sa.json)
             echo "created=true" >> "$GITHUB_OUTPUT"
           else
             echo "created=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Ensure test secret directory exists
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           script: |
@@ -110,11 +145,12 @@ jobs:
 
       - name: Sync GA4 service account to EC2 test
         if: steps.ga4_credentials.outputs.created == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           source: .deploy-secrets/ga4-sa.json
           target: /srv/apps/ai-planner-test/secrets/
@@ -122,11 +158,12 @@ jobs:
           overwrite: true
 
       - name: Sync test compose.yml to EC2
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           source: infra/docker-compose.ai-planner.test.yml
           target: /srv/apps/ai-planner-test/
@@ -134,11 +171,12 @@ jobs:
           overwrite: true
 
       - name: Rename synced test compose to compose.yml
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 60s
           script: |
@@ -150,29 +188,54 @@ jobs:
             fi
 
       - name: Pull images and restart containers
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        # 시크릿/입력은 스크립트 본문에 보간하지 않고 env -> envs 로 전달한다.
+        env:
+          BACKEND_CHANGED: ${{ inputs.backend }}
+          FRONTEND_CHANGED: ${{ inputs.frontend }}
+          IMAGE_BACKEND_REF: ${{ env.IMAGE_BACKEND }}:canary
+          IMAGE_FRONTEND_REF: ${{ env.IMAGE_FRONTEND }}:canary
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JWT_SECRET: ${{ secrets.TEST_JWT_SECRET }}
+          AWS_REGION: ${{ secrets.TEST_AWS_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.TEST_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TEST_AWS_SECRET_ACCESS_KEY }}
+          TOSS_SECRET_KEY: ${{ secrets.TEST_TOSS_SECRET_KEY }}
+          TOSS_WEBHOOK_SECRET: ${{ secrets.TEST_TOSS_WEBHOOK_SECRET }}
+          EMAIL_HOST: ${{ secrets.TEST_EMAIL_HOST }}
+          EMAIL_PORT: ${{ secrets.TEST_EMAIL_PORT }}
+          EMAIL_USER: ${{ secrets.TEST_EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.TEST_EMAIL_PASS }}
+          EMAIL_FROM: ${{ secrets.TEST_EMAIL_FROM }}
+          NEXT_PUBLIC_TOSS_CLIENT_KEY: ${{ secrets.TEST_NEXT_PUBLIC_TOSS_CLIENT_KEY }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.TEST_NEXT_PUBLIC_SENTRY_DSN }}
+          SENTRY_DSN: ${{ secrets.TEST_SENTRY_DSN }}
+          GA4_PROPERTY_ID: ${{ secrets.TEST_GA4_PROPERTY_ID }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 300s
+          envs: BACKEND_CHANGED,FRONTEND_CHANGED,IMAGE_BACKEND_REF,IMAGE_FRONTEND_REF,GHCR_USER,GHCR_TOKEN,JWT_SECRET,AWS_REGION,AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,TOSS_SECRET_KEY,TOSS_WEBHOOK_SECRET,EMAIL_HOST,EMAIL_PORT,EMAIL_USER,EMAIL_PASS,EMAIL_FROM,NEXT_PUBLIC_TOSS_CLIENT_KEY,NEXT_PUBLIC_SENTRY_DSN,SENTRY_DSN,GA4_PROPERTY_ID
           script: |
             set -euo pipefail
+            umask 077
             STACK_DIR=/srv/apps/ai-planner-test
             COMPOSE_FILE=$STACK_DIR/compose.yml
             ENV_FILE=$STACK_DIR/.env
             PROD_ENV_FILE=/srv/apps/ai-planner/.env
-            BACKEND_CHANGED=${{ inputs.backend }}
-            FRONTEND_CHANGED=${{ inputs.frontend }}
 
+            # 값은 프로세스 인자(awk -v)가 아니라 환경변수(ENVIRON)로 awk 에 넘긴다.
             upsert_env() {
               local key="$1"
               local value="$2"
               local tmp="${ENV_FILE}.tmp"
               touch "$ENV_FILE"
-              awk -v key="$key" -v value="$value" -F= '
-                BEGIN { found = 0 }
+              UPSERT_KEY="$key" UPSERT_VALUE="$value" awk -F= '
+                BEGIN { found = 0; key = ENVIRON["UPSERT_KEY"]; value = ENVIRON["UPSERT_VALUE"] }
                 $1 == key { print key "=" value; found = 1; next }
                 { print }
                 END { if (!found) print key "=" value }
@@ -180,24 +243,14 @@ jobs:
               mv "$tmp" "$ENV_FILE"
             }
 
-            upsert_env_from_secret_or_file() {
+            upsert_env_if_present() {
               local key="$1"
               local value="$2"
-              local fallback_file="$3"
               if [ -n "$value" ]; then
                 upsert_env "$key" "$value"
-                return
+              else
+                echo "[env] $key secret is empty; preserving existing env file value"
               fi
-              if [ -f "$fallback_file" ]; then
-                local fallback
-                fallback=$(grep -m1 "^${key}=" "$fallback_file" | cut -d= -f2- || true)
-                if [ -n "$fallback" ]; then
-                  upsert_env "$key" "$fallback"
-                  echo "[env] $key restored from fallback env file"
-                  return
-                fi
-              fi
-              echo "[env] $key secret is empty; preserving existing env file value"
             }
 
             remove_env() {
@@ -212,7 +265,8 @@ jobs:
               local key="$1"
               local tmp="${ENV_FILE}.tmp"
               touch "$ENV_FILE"
-              awk -v key="$key" '
+              REMOVE_KEY="$key" awk '
+                BEGIN { key = ENVIRON["REMOVE_KEY"] }
                 index($0, key "=") == 1 {
                   skipping = ($0 ~ /-----BEGIN .*PRIVATE KEY-----/ && $0 !~ /-----END .*PRIVATE KEY-----/)
                   next
@@ -226,43 +280,66 @@ jobs:
               mv "$tmp" "$ENV_FILE"
             }
 
-            upsert_env NEXT_PUBLIC_TOSS_CLIENT_KEY '${{ secrets.NEXT_PUBLIC_TOSS_CLIENT_KEY }}'
-            upsert_env NEXT_PUBLIC_SENTRY_DSN '${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}'
-            upsert_env SENTRY_DSN '${{ secrets.SENTRY_DSN }}'
-            upsert_env SENTRY_AUTH_TOKEN '${{ secrets.SENTRY_AUTH_TOKEN }}'
-            upsert_env SENTRY_ORG '${{ secrets.SENTRY_ORG }}'
-            upsert_env SENTRY_PROJECT '${{ secrets.SENTRY_PROJECT }}'
-            upsert_env TOSS_SECRET_KEY '${{ secrets.TOSS_SECRET_KEY }}'
-            upsert_env TOSS_WEBHOOK_SECRET '${{ secrets.TOSS_WEBHOOK_SECRET }}'
-            upsert_env_from_secret_or_file EMAIL_HOST '${{ secrets.EMAIL_HOST }}' "$PROD_ENV_FILE"
-            upsert_env_from_secret_or_file EMAIL_PORT '${{ secrets.EMAIL_PORT }}' "$PROD_ENV_FILE"
-            upsert_env_from_secret_or_file EMAIL_USER '${{ secrets.EMAIL_USER }}' "$PROD_ENV_FILE"
-            upsert_env_from_secret_or_file EMAIL_PASS '${{ secrets.EMAIL_PASS }}' "$PROD_ENV_FILE"
-            upsert_env_from_secret_or_file EMAIL_FROM '${{ secrets.EMAIL_FROM }}' "$PROD_ENV_FILE"
-            upsert_env AWS_REGION '${{ secrets.AWS_REGION }}'
-            upsert_env AWS_ACCESS_KEY_ID '${{ secrets.AWS_ACCESS_KEY_ID }}'
-            upsert_env AWS_SECRET_ACCESS_KEY '${{ secrets.AWS_SECRET_ACCESS_KEY }}'
-            upsert_env_from_secret_or_file GA4_PROPERTY_ID '${{ secrets.GA4_PROPERTY_ID }}' "$PROD_ENV_FILE"
+            # test .env 의 비밀이 prod .env 와 같은 값이면 실패한다(값은 출력하지 않는다). 과거 cp 복사 잔재 탐지용.
+            assert_differs_from_prod() {
+              local key="$1" t p
+              [ -f "$PROD_ENV_FILE" ] || return 0
+              t=$(grep -m1 "^${key}=" "$ENV_FILE" | cut -d= -f2- || true)
+              p=$(grep -m1 "^${key}=" "$PROD_ENV_FILE" | cut -d= -f2- || true)
+              if [ -n "$t" ] && [ "$t" = "$p" ]; then
+                echo "::error::test .env 의 $key 가 prod .env 와 같은 값입니다. test 전용 값으로 교체하세요(docs/security/secret-rotation.md)." >&2
+                return 1
+              fi
+            }
+
+            # 관리자 seed 자격증명은 test 에 두지 않는다(prod 관리자 비밀번호가 test DB 에 심어지는 것 방지)
+            remove_env SEED_ADMIN_EMAIL
+            remove_env SEED_ADMIN_PASSWORD
+            remove_env SEED_PUBLIC_ADMIN_EMAIL
+            remove_env SEED_PUBLIC_ADMIN_PASSWORD
+            remove_env SENTRY_AUTH_TOKEN
+            upsert_env ADMIN_PUBLIC_LOGIN_ENABLED false
+
+            upsert_env JWT_SECRET "${JWT_SECRET:?TEST_JWT_SECRET required}"
+            upsert_env AWS_REGION "${AWS_REGION:?TEST_AWS_REGION required}"
+            upsert_env AWS_ACCESS_KEY_ID "${AWS_ACCESS_KEY_ID:?TEST_AWS_ACCESS_KEY_ID required}"
+            upsert_env AWS_SECRET_ACCESS_KEY "${AWS_SECRET_ACCESS_KEY:?TEST_AWS_SECRET_ACCESS_KEY required}"
+            upsert_env TOSS_SECRET_KEY "${TOSS_SECRET_KEY:?TEST_TOSS_SECRET_KEY required}"
+            upsert_env TOSS_WEBHOOK_SECRET "${TOSS_WEBHOOK_SECRET:?TEST_TOSS_WEBHOOK_SECRET required}"
+            upsert_env EMAIL_HOST "${EMAIL_HOST:?TEST_EMAIL_HOST required}"
+            upsert_env EMAIL_PORT "${EMAIL_PORT:?TEST_EMAIL_PORT required}"
+            upsert_env EMAIL_USER "${EMAIL_USER:?TEST_EMAIL_USER required}"
+            upsert_env EMAIL_PASS "${EMAIL_PASS:?TEST_EMAIL_PASS required}"
+            upsert_env EMAIL_FROM "${EMAIL_FROM:?TEST_EMAIL_FROM required}"
+            upsert_env_if_present NEXT_PUBLIC_TOSS_CLIENT_KEY "${NEXT_PUBLIC_TOSS_CLIENT_KEY:-}"
+            upsert_env_if_present NEXT_PUBLIC_SENTRY_DSN "${NEXT_PUBLIC_SENTRY_DSN:-}"
+            upsert_env_if_present SENTRY_DSN "${SENTRY_DSN:-}"
+            upsert_env_if_present GA4_PROPERTY_ID "${GA4_PROPERTY_ID:-}"
             remove_env GA4_CLIENT_EMAIL
             remove_multiline_env GA4_PRIVATE_KEY
+            chmod 600 "$ENV_FILE" || true
+
+            for key in JWT_SECRET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY TOSS_SECRET_KEY TOSS_WEBHOOK_SECRET DATABASE_URL REDIS_PASSWORD; do
+              assert_differs_from_prod "$key"
+            done
 
             mkdir -p "$STACK_DIR/secrets"
             touch "$STACK_DIR/secrets/ga4-sa.json"
             chmod 400 "$STACK_DIR/secrets/ga4-sa.json" || true
 
             docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config >/dev/null
-            echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 
             sudo journalctl --vacuum-size=100M 2>/dev/null || true
             docker image prune -f >/dev/null 2>&1 || true   # -a 금지: prod 롤백용 이미지가 같은 서버에 있다
 
             SERVICES=""
             if [ "$BACKEND_CHANGED" = "true" ]; then
-              docker pull ${{ env.IMAGE_BACKEND }}:canary
+              docker pull "$IMAGE_BACKEND_REF"
               SERVICES="$SERVICES backend"
             fi
             if [ "$FRONTEND_CHANGED" = "true" ]; then
-              docker pull ${{ env.IMAGE_FRONTEND }}:canary
+              docker pull "$IMAGE_FRONTEND_REF"
               SERVICES="$SERVICES frontend"
             fi
 
@@ -271,23 +348,27 @@ jobs:
               exit 0
             fi
 
+            # shellcheck disable=SC2086  # SERVICES 는 위에서 고정 문자열로만 구성
             docker compose \
               -f "$COMPOSE_FILE" \
               --env-file "$ENV_FILE" \
               up -d --no-build $SERVICES
 
       - name: Health check
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          BACKEND_CHANGED: ${{ inputs.backend }}
+          FRONTEND_CHANGED: ${{ inputs.frontend }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 240s
+          envs: BACKEND_CHANGED,FRONTEND_CHANGED
           script: |
             set -euo pipefail
-            BACKEND_CHANGED=${{ inputs.backend }}
-            FRONTEND_CHANGED=${{ inputs.frontend }}
             MAX_RETRY=40
 
             wait_for_health() {
@@ -329,24 +410,27 @@ jobs:
 
       - name: Upload smoke script
         if: ${{ inputs.backend }}
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           source: .github/scripts/smoke-plan-generate.sh
           target: /tmp/
           strip_components: 2
           overwrite: true
 
+      # generate 모드는 test 컨테이너(*-test)에서만 동작한다(스크립트가 강제). test 의 TEST_JWT_SECRET 으로 test DB 사용자 토큰을 만든다.
       - name: Smoke test (SMOKE_STRICT=0)
         if: ${{ inputs.backend }}
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 180s
           command_timeout: 4m
