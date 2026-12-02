@@ -1,0 +1,40 @@
+# prod HTTPS server 블록(infra/nginx-test-server-block.conf 의 date-planner.us 블록 참고)에 반영할 location 예시.
+# 위치 우선순위: 더 구체적인 location 을 위에 둔다. proxy_pass 변수/include 는 기존 블록과 동일하게 맞춘다.
+
+client_max_body_size 1m;   # 기본 업로드 상한. 파일 업로드가 없다면 작게 유지
+
+# 로그인/가입/재설정/이메일 코드
+location ~ ^/api/auth/(login|register|signup|forgot-password|reset-password|email/(request-code|verify|check)) {
+  limit_req zone=auth_limit burst=5 nodelay;
+  set $be http://ai-planner-backend:4000;
+  proxy_pass $be;
+  include /etc/nginx/snippets/proxy-common.conf;
+}
+
+# admin BFF(프론트 라우트 핸들러): 공개 admin 로그인 포함
+location ^~ /api/admin/ {
+  limit_req zone=admin_limit burst=10 nodelay;
+  # 가능하면 IP 제한: allow <관리자 IP>; deny all;
+  set $fe http://ai-planner-frontend:3000;
+  proxy_pass $fe;
+  include /etc/nginx/snippets/proxy-common.conf;
+  include /etc/nginx/snippets/proxy-upgrade.conf;
+}
+
+# AI 생성(외부 API 비용)
+location = /api/plan/generate {
+  limit_req zone=generate_limit burst=3 nodelay;
+  set $be http://ai-planner-backend:4000;
+  proxy_pass $be;
+  include /etc/nginx/snippets/proxy-common.conf;
+  proxy_read_timeout 120s;
+}
+
+# 그 외 API
+location /api/ {
+  limit_req zone=api_limit burst=40 nodelay;
+  limit_conn conn_limit 30;
+  set $be http://ai-planner-backend:4000;
+  proxy_pass $be;
+  include /etc/nginx/snippets/proxy-common.conf;
+}
