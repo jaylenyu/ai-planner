@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -28,6 +29,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import us.dateplanner.common.ErrorBodies;
 import us.dateplanner.config.AppProperties;
+import us.dateplanner.config.SecurityProperties;
 import us.dateplanner.repository.UserRepository;
 
 @Configuration
@@ -59,7 +61,9 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(
-            HttpSecurity http, JwtService jwtService, UserRepository userRepository, ObjectMapper mapper)
+            HttpSecurity http, JwtService jwtService, UserRepository userRepository, ObjectMapper mapper,
+            ObjectProvider<RateLimiter> rateLimiter, ObjectProvider<ClientIpResolver> clientIp,
+            ObjectProvider<SecurityProperties> securityProps)
             throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
@@ -79,6 +83,13 @@ public class SecurityConfig {
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated());
+        // Abuse limits on the public auth routes; absent in MVC slices that do not load the beans.
+        RateLimiter limiter = rateLimiter.getIfAvailable();
+        ClientIpResolver ipResolver = clientIp.getIfAvailable();
+        SecurityProperties sp = securityProps.getIfAvailable();
+        if (limiter != null && ipResolver != null && sp != null) {
+            http.addFilterBefore(new RateLimitFilter(limiter, ipResolver, sp, mapper), JwtAuthenticationFilter.class);
+        }
         return http.build();
     }
 
