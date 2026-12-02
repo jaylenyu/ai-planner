@@ -22,7 +22,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import us.dateplanner.auth.AuthDtos.*;
 import us.dateplanner.common.ApiException;
+import us.dateplanner.config.AppProperties;
+import us.dateplanner.config.SecurityProperties;
 import us.dateplanner.security.AuthenticatedUser;
+import us.dateplanner.security.ClientIpResolver;
 
 /** Port of auth/auth.controller.ts (OAuth redirects are handled by OAuthSecurityConfig). */
 @RestController
@@ -31,10 +34,22 @@ public class AuthController {
 
     private final AuthService authService;
     private final EmailVerificationService emailVerification;
+    private final ClientIpResolver clientIp;
+    private final boolean secureCookies;
 
-    public AuthController(AuthService authService, EmailVerificationService emailVerification) {
+    public AuthController(
+            AuthService authService,
+            EmailVerificationService emailVerification,
+            ClientIpResolver clientIp,
+            AppProperties props,
+            SecurityProperties security) {
         this.authService = authService;
         this.emailVerification = emailVerification;
+        this.clientIp = clientIp;
+        // Secure on https deployments (staging/prod), off for http://localhost development
+        this.secureCookies = security.secureCookies() != null
+                ? security.secureCookies()
+                : props.url() != null && props.url().startsWith("https://");
     }
 
     private static OAuthProvider validateProvider(String provider) {
@@ -42,17 +57,11 @@ public class AuthController {
                 .orElseThrow(() -> ApiException.badRequest("Invalid provider: " + provider));
     }
 
-    /** x-forwarded-for's first entry (untrimmed, as in NestJS) or the socket address. */
-    private static String clientIp(HttpServletRequest req) {
-        String xff = req.getHeader("x-forwarded-for");
-        return xff != null ? xff.split(",")[0] : req.getRemoteAddr();
-    }
-
     // ── 이메일 인증 ─────────────────────────────────────────────────
 
     @PostMapping("/email/request-code")
     Map<String, Object> requestEmailCode(@Valid @RequestBody RequestEmailCodeRequest dto, HttpServletRequest req) {
-        String ip = clientIp(req);
+        String ip = clientIp.resolve(req);
         authService.assertEmailAvailable(dto.email());
         emailVerification.requestCode(dto.email(), dto.captchaToken() == null ? "" : dto.captchaToken(), ip);
         return Map.of("message", "인증코드를 전송했습니다.");
@@ -85,14 +94,14 @@ public class AuthController {
     @PostMapping("/login")
     @ResponseStatus(HttpStatus.CREATED)
     TokenPair login(@Valid @RequestBody LoginRequest dto, HttpServletRequest req) {
-        String ip = clientIp(req);
+        String ip = clientIp.resolve(req);
         return authService.login(dto, ip == null ? "" : ip);
     }
 
     @PostMapping("/admin/login")
     @ResponseStatus(HttpStatus.CREATED)
     TokenPair loginAdmin(@Valid @RequestBody LoginRequest dto, HttpServletRequest req) {
-        String ip = clientIp(req);
+        String ip = clientIp.resolve(req);
         return authService.adminLogin(dto, ip == null ? "" : ip);
     }
 
@@ -113,8 +122,8 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    Map<String, Object> forgotPassword(@Valid @RequestBody ForgotPasswordRequest dto) {
-        authService.forgotPassword(dto);
+    Map<String, Object> forgotPassword(@Valid @RequestBody ForgotPasswordRequest dto, HttpServletRequest req) {
+        authService.forgotPassword(dto, clientIp.resolve(req));
         return Map.of("message", "해당 이메일로 안내 메일을 전송했습니다.");
     }
 
@@ -172,6 +181,7 @@ public class AuthController {
         ResponseCookie cookie = ResponseCookie
                 .from(OAuthLoginHandler.LINK_COOKIE, URLEncoder.encode(token, StandardCharsets.UTF_8).replace("+", "%20"))
                 .httpOnly(true)
+                .secure(secureCookies)
                 .sameSite("Lax")
                 .maxAge(Duration.ofSeconds(300))
                 .path("/")

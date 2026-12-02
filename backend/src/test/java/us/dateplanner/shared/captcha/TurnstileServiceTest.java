@@ -23,6 +23,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import us.dateplanner.common.ApiException;
 import us.dateplanner.config.AppProperties;
+import us.dateplanner.config.SecurityProperties;
 import us.dateplanner.shared.redis.RedisService;
 
 class TurnstileServiceTest {
@@ -40,9 +41,46 @@ class TurnstileServiceTest {
     }
 
     private TurnstileService service(String secret) {
+        return service(secret, false);
+    }
+
+    private TurnstileService service(String secret, boolean required) {
         AppProperties props = mock(AppProperties.class);
         when(props.turnstileSecretKey()).thenReturn(secret);
-        return new TurnstileService(props, redis, client);
+        SecurityProperties sec = new SecurityProperties(null, null, null, new SecurityProperties.Turnstile(required), null, null);
+        return new TurnstileService(props, sec, redis, client);
+    }
+
+    @Test
+    void requiredWithoutSecretKeyFailsStartup() {
+        assertThatThrownBy(() -> service("", true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("TURNSTILE_SECRET_KEY");
+        assertThatThrownBy(() -> service(null, true)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service("   ", true)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void requiredWithKeyStartsAndRejectsMissingOrFailedTokens() {
+        TurnstileService required = service("sec", true);
+        assertThat(required.isRequired()).isTrue();
+        assertThatThrownBy(() -> required.verify(null, "ip")).isInstanceOf(ApiException.class)
+                .hasMessage("CAPTCHA 토큰이 필요합니다.");
+        assertThatThrownBy(() -> required.verify("", "ip")).isInstanceOf(ApiException.class)
+                .hasMessage("CAPTCHA 토큰이 필요합니다.");
+
+        server.expect(requestTo(TurnstileService.VERIFY_URL))
+                .andRespond(withSuccess("{\"success\":false}", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> required.verify("bad", "ip")).isInstanceOf(ApiException.class)
+                .hasMessage("CAPTCHA 검증에 실패했습니다. 다시 시도해주세요.");
+    }
+
+    @Test
+    void notRequiredWithoutKeyStillBypasses() {
+        TurnstileService dev = service("", false);
+        assertThat(dev.isRequired()).isFalse();
+        assertThat(dev.isEnabled()).isFalse();
+        dev.verify(null, "ip");
     }
 
     @Test
