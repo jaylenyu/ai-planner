@@ -6,11 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { displayableTossCode, tossErrorMessage } from "@/lib/toss-errors";
 
 function SubscribeFailContent() {
   const searchParams = useSearchParams();
-  const code = searchParams.get("code");
-  const message = searchParams.get("message");
+  const rawCode = searchParams.get("code");
+  const code = displayableTossCode(rawCode);
 
   return (
     <main id="main" className="bg-bg px-4 py-10">
@@ -21,7 +22,7 @@ function SubscribeFailContent() {
             <h1 className="text-h3 font-extrabold">결제가 완료되지 않았습니다</h1>
           </div>
           <Alert variant="bad">
-            <p>{message ?? "결제 과정이 중단되었거나 실패했습니다."}</p>
+            <p>{tossErrorMessage(rawCode)}</p>
             {code && <p className="mt-1 text-fg-muted">code: {code}</p>}
           </Alert>
           <div className="flex flex-wrap gap-2">

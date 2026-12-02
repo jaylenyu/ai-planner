@@ -1,3 +1,4 @@
+import 'server-only';
 import { verify } from 'jsonwebtoken';
 export const ADMIN_ACCESS_COOKIE_MAX_AGE = 60 * 15;
 export const ADMIN_REFRESH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
@@ -31,7 +32,7 @@ export function verifyAdminAccessToken(
   }
 
   try {
-    const payload = verify(token, secret) as Partial<VerifiedAdminPayload>;
+    const payload = verify(token, secret, { algorithms: ['HS256'] }) as Partial<VerifiedAdminPayload>;
     if (payload.role !== 'ADMIN') {
       return null;
     }

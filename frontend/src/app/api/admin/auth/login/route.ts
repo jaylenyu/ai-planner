@@ -7,10 +7,14 @@ import {
   verifyAdminAccessToken,
 } from "@/lib/server/admin-session";
 import { getBackendInternalUrl } from "@/lib/server/api-url";
+import { rejectUntrustedOrigin } from "@/lib/server/origin-check";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
+  const untrusted = rejectUntrustedOrigin(request);
+  if (untrusted) return untrusted;
+
   const body = (await request.json()) as { email?: string; password?: string };
   const backendUrl = getBackendInternalUrl();
   const response = await fetch(`${backendUrl}/auth/admin/login`, {
