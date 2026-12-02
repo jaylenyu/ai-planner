@@ -25,6 +25,7 @@ TZ=UTC SCHEDULER_ENABLED=false REDIS_HOST= AWS_EC2_METADATA_DISABLED=true \
 ```
 
 - 첫 기동에서 Flyway 가 스키마를 만든다(`Started AiPlannerApplication` 로그, `curl localhost:4000/health` 가 healthy).
+- `TOSS_SECRET_KEY` 없이 결제 승인(mock)을 쓰려면 `SPRING_PROFILES_ACTIVE=dev`(또는 `test`)를 함께 준다. 프로파일이 없으면 키가 없을 때 승인을 거부한다.
 - `TURNSTILE_SECRET_KEY` 미설정이면 CAPTCHA 검증이 우회된다(로그에 WARN).
 
 ## 3. 시드 데이터 (백엔드 첫 기동 후 1회)

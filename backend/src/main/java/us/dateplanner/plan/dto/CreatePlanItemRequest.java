@@ -1,11 +1,14 @@
 package us.dateplanner.plan.dto;
 
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record CreatePlanItemRequest(
-        @NotNull(message = "updatedAt must be a string") String updatedAt,
+        @NotNull(message = "updatedAt must be a string")
+        @Size(max = 64, message = "updatedAt must be shorter than or equal to 64 characters")
+        String updatedAt,
         @NotNull(message = "name must be a string")
         @Size(max = 120, message = "name must be shorter than or equal to 120 characters")
         String name,
@@ -20,6 +23,9 @@ public record CreatePlanItemRequest(
         String address,
         @NotNull(message = "lat must be a number conforming to the specified constraints") Double lat,
         @NotNull(message = "lng must be a number conforming to the specified constraints") Double lng,
+        @Size(max = 2048, message = "link must be shorter than or equal to 2048 characters")
+        @Pattern(regexp = "(?i)^https?://\\S+$", message = "link must be a URL address")
         String link,
+        @Size(max = 40, message = "source must be shorter than or equal to 40 characters")
         String source,
         @DecimalMin(value = "0", message = "distanceFromPrev must not be less than 0") Double distanceFromPrev) {}

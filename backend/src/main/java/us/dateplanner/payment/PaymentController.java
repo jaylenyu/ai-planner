@@ -1,10 +1,10 @@
 package us.dateplanner.payment;
 
 import jakarta.validation.Valid;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -38,10 +38,16 @@ public class PaymentController {
         return paymentService.confirm(user.userId(), request);
     }
 
-    /** Public (see SecurityConfig.PUBLIC_PATHS). KNOWN-DEFECT: unauthenticated and unsigned, see PaymentService. */
+    /**
+     * Public (see SecurityConfig.PUBLIC_PATHS) because Toss calls it. Authenticity comes from the signature headers
+     * (when TOSS_WEBHOOK_SECRET is set) and from re-reading the payment from Toss, see PaymentService.
+     */
     @ResponseStatus(HttpStatus.CREATED) // Nest @Post defaults to 201
     @PostMapping("/webhook")
-    public WebhookAck webhook(@RequestBody(required = false) Map<String, Object> body) {
-        return paymentService.handleWebhook(body);
+    public WebhookAck webhook(
+            @RequestBody(required = false) String rawBody,
+            @RequestHeader(value = PaymentService.SIGNATURE_HEADER, required = false) String signature,
+            @RequestHeader(value = PaymentService.TRANSMISSION_TIME_HEADER, required = false) String transmissionTime) {
+        return paymentService.handleWebhook(rawBody, signature, transmissionTime);
     }
 }

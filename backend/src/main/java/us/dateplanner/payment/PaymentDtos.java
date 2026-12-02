@@ -1,5 +1,6 @@
 package us.dateplanner.payment;
 
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 
@@ -10,8 +11,12 @@ public final class PaymentDtos {
 
     /** Validation messages mirror class-validator defaults (@IsString, @IsNumber, @Min(1)). */
     public record ConfirmPaymentRequest(
-            @NotNull(message = "paymentKey must be a string") String paymentKey,
-            @NotNull(message = "orderId must be a string") String orderId,
+            @NotNull(message = "paymentKey must be a string")
+            @Size(max = 200, message = "paymentKey must be shorter than or equal to 200 characters")
+            String paymentKey,
+            @NotNull(message = "orderId must be a string")
+            @Size(max = 64, message = "orderId must be shorter than or equal to 64 characters")
+            String orderId,
             @NotNull(message = "amount must be a number conforming to the specified constraints")
             @DecimalMin(value = "1", message = "amount must not be less than 1")
             Double amount) {}

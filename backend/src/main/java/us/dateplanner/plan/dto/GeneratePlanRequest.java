@@ -12,4 +12,5 @@ public record GeneratePlanRequest(
         @NotNull(message = "mode must be one of the following values: date, trip")
         @Pattern(regexp = "date|trip", message = "mode must be one of the following values: date, trip")
         String mode,
+        @Size(max = 64, message = "workspaceId must be shorter than or equal to 64 characters")
         String workspaceId) {}

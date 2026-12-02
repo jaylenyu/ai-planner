@@ -43,7 +43,8 @@ import us.dateplanner.security.SecurityConfig;
 
 /** HTTP contract of /api/admin/*: paths, 401/403, status codes, body keys, validation messages. */
 @WebMvcTest(controllers = AdminController.class)
-@Import({SecurityConfig.class, WebConfig.class, GlobalExceptionHandler.class, JwtService.class})
+@Import({SecurityConfig.class, WebConfig.class, GlobalExceptionHandler.class, JwtService.class,
+    DemoMasker.class, AdminDemoResponseAdvice.class})
 @EnableConfigurationProperties(AppProperties.class)
 @TestPropertySource(properties = {
     "app.jwt.secret=test-secret-test-secret-test-secret-123456",

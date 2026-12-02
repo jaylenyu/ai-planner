@@ -146,6 +146,26 @@ public class EmailService {
             </body>
             </html>""";
 
+    /** Escapes text that ends up inside HTML (element content or a double-quoted attribute). */
+    static String esc(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '&' -> out.append("&amp;");
+                case '<' -> out.append("&lt;");
+                case '>' -> out.append("&gt;");
+                case '"' -> out.append("&quot;");
+                case '\'' -> out.append("&#39;");
+                default -> out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
     private static String buildHtml(String body) {
         return LAYOUT.replace("{{BODY}}", body);
     }
@@ -162,7 +182,7 @@ public class EmailService {
                     </td>
                   </tr>
                 </table>"""
-                .replace("{{HINT}}", hint).replace("{{URL}}", url).replace("{{LABEL}}", label);
+                .replace("{{HINT}}", hint).replace("{{URL}}", esc(url)).replace("{{LABEL}}", label);
     }
 
     private static String heading(String title) {
@@ -191,7 +211,7 @@ public class EmailService {
     }
 
     public void sendOauthAccountReminder(String to, List<String> providers) {
-        String providerList = String.join(", ", providers);
+        String providerList = esc(String.join(", ", providers));
         String loginUrl = frontendUrl() + "/login";
         String body = heading("[DatePlanner] 로그인 방법 안내")
                 + intro("이 이메일 주소는 <strong>" + providerList + "</strong> 소셜 계정으로 가입되어 있어요.<br>\n"
@@ -210,7 +230,7 @@ public class EmailService {
 
     public void sendWorkspaceInvite(String to, String workspaceName, String inviteUrl) {
         String body = heading("[DatePlanner] 커플 플랜 초대")
-                + intro("<strong>" + workspaceName + "</strong> 커플 플랜에 초대되었어요.<br>\n"
+                + intro("<strong>" + esc(workspaceName) + "</strong> 커플 플랜에 초대되었어요.<br>\n"
                         + "수락하면 공유 일정과 메모 기능을 함께 사용할 수 있어요.")
                 + button("초대 링크는 <strong>7일</strong> 동안 유효합니다", inviteUrl, "초대 수락하기");
         sendMail(to, "[DatePlanner] 커플 플랜 초대", buildHtml(body));
@@ -307,16 +327,16 @@ public class EmailService {
                 </body>
                 </html>"""
                 .replace("{{PAID_DATE}}", paidDate)
-                .replace("{{ORDER_ID}}", in.orderId())
+                .replace("{{ORDER_ID}}", esc(in.orderId()))
                 .replace("{{PAYMENT_KEY}}", in.paymentKey() == null || in.paymentKey().isEmpty()
-                        ? "" : "<div>Document: " + in.paymentKey() + "</div>")
+                        ? "" : "<div>Document: " + esc(in.paymentKey()) + "</div>")
                 .replace("{{RENEWAL}}", renewalText == null ? "" : "Renews " + renewalText + "<br />\n")
                 .replace("{{PAID_AT}}", paidAtText)
                 .replace("{{AMOUNT}}", amount)
-                .replace("{{METHOD}}", methodLabel)
-                .replace("{{SUPPORT}}", supportEmail)
-                .replace("{{FRONTEND}}", frontendUrl())
-                .replace("{{TO}}", in.to());
+                .replace("{{METHOD}}", esc(methodLabel))
+                .replace("{{SUPPORT}}", esc(supportEmail))
+                .replace("{{FRONTEND}}", esc(frontendUrl()))
+                .replace("{{TO}}", esc(in.to()));
         sendMail(in.to(), "[DatePlanner] Receipt", html);
     }
 }

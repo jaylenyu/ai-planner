@@ -101,6 +101,17 @@ class ApiBudgetWebTest {
         u.setIsSuspended(false);
         when(users.findById(anyString())).thenReturn(Optional.empty());
         when(users.findById("u1")).thenReturn(Optional.of(u));
+        User admin = new User();
+        admin.setId("adm");
+        admin.setEmail("adm@b.c");
+        admin.setNickname("adm");
+        admin.setRole(Role.ADMIN);
+        admin.setIsSuspended(false);
+        when(users.findById("adm")).thenReturn(Optional.of(admin));
+    }
+
+    String adminBearer() {
+        return "Bearer " + jwt.issueAccessToken(Map.of("email", "adm@b.c", "role", "ADMIN"), "adm");
     }
 
     String bearer() {
@@ -232,14 +243,15 @@ class ApiBudgetWebTest {
     }
 
     @Test
-    void budget_usage는_JWT가_필요하고_사용자와_무관하게_전체_통계를_준다() throws Exception {
+    void budget_usage는_admin_전용이고_전체_통계를_준다() throws Exception {
         mvc.perform(get("/api/budget/usage")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/budget/usage").header("Authorization", bearer())).andExpect(status().isForbidden());
 
         when(usageRepo.countByEndpointAndTimestampGreaterThanEqual(anyString(), any())).thenReturn(5L);
         when(usageRepo.countByEndpoint("daily-limit")).thenReturn(50L);
         spyBudget.trackRequest("u1", "ip", "UA", 0.25);
 
-        mvc.perform(get("/api/budget/usage").header("Authorization", bearer()))
+        mvc.perform(get("/api/budget/usage").header("Authorization", adminBearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.daily.used").value(5))
                 .andExpect(jsonPath("$.daily.limit").value(3))
@@ -251,13 +263,10 @@ class ApiBudgetWebTest {
     }
 
     @Test
-    void health는_ApiBudgetStatusProvider를_통해_apiBudget을_보고한다() throws Exception {
+    void health는_공개_응답에_예산_정보를_싣지_않는다() throws Exception {
         mvc.perform(get("/health"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.services.apiBudget").value("healthy"))
-                .andExpect(jsonPath("$.apiBudget.used").value(0.0))
-                .andExpect(jsonPath("$.apiBudget.budget").value(1.5))
-                .andExpect(jsonPath("$.apiBudget.remaining").value(1.5))
-                .andExpect(jsonPath("$.apiBudget.withinBudget").value(true));
+                .andExpect(jsonPath("$.services.apiBudget").doesNotExist())
+                .andExpect(jsonPath("$.apiBudget").doesNotExist());
     }
 }

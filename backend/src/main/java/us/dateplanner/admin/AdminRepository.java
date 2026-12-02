@@ -31,6 +31,21 @@ public class AdminRepository {
     private static final String USER_BRIEF = "SELECT \"id\", \"email\", \"role\", \"adminReadOnly\" FROM \"User\"";
     private static final String USER_RETURNING = " RETURNING \"id\", \"email\", \"role\", \"adminReadOnly\", \"isSuspended\"";
 
+    // Column whitelists: never SELECT * (password, notification flags, rawResponse and other unused columns stay in the DB).
+    private static final String USER_COLS = "\"id\", \"email\", \"nickname\", \"role\", \"adminReadOnly\", \"isSuspended\","
+            + " \"emailVerified\", \"googleId\", \"kakaoId\", \"naverId\", \"lastLoginAt\", \"createdAt\"";
+    private static final String SUBSCRIPTION_COLS = "\"id\", \"userId\", \"planCode\", \"status\", \"currentPeriodEnd\","
+            + " \"graceEndsAt\", \"cancelledAt\", \"createdAt\", \"updatedAt\"";
+    private static final String PAYMENT_COLS = "\"id\", \"userId\", \"subscriptionId\", \"orderId\", \"paymentKey\", \"amount\","
+            + " \"method\", \"status\", \"requestedAt\", \"confirmedAt\", \"failReason\", \"createdAt\", \"updatedAt\"";
+    private static final String PLAN_COLS = "\"id\", \"userId\", \"rawInput\", \"mode\", \"summary\", \"categoryId\","
+            + " \"workspaceId\", \"createdAt\", \"updatedAt\"";
+    private static final String PLAN_ITEM_COLS = "\"id\", \"planId\", \"order\", \"name\", \"lat\", \"lng\", \"type\", \"time\","
+            + " \"address\", \"link\", \"source\", \"distanceFromPrev\"";
+    private static final String WORKSPACE_COLS = "\"id\", \"name\", \"ownerId\", \"createdAt\", \"updatedAt\"";
+    private static final String API_USAGE_COLS = "\"id\", \"userId\", \"endpoint\", \"cost\", \"userAgent\", \"timestamp\"";
+    private static final String MEMBER_COLS = "\"id\", \"workspaceId\", \"userId\", \"role\", \"joinedAt\"";
+
     public record UserState(String id, String role, boolean adminReadOnly, boolean isSuspended) {}
 
     public record UserFilter(String search, String provider, Boolean emailVerified, String subscriptionStatus) {}
@@ -83,6 +98,17 @@ public class AdminRepository {
 
     private List<Map<String, Object>> rows(String sql, Map<String, Object> params) {
         return jdbc.query(sql, params, ROW);
+    }
+
+    /** Payment rows with paymentKey cut down to its last 6 characters (the full key stays in the DB only). */
+    private List<Map<String, Object>> paymentRows(String sql, Map<String, Object> params) {
+        List<Map<String, Object>> out = rows(sql, params);
+        for (Map<String, Object> p : out) {
+            if (p.get("paymentKey") instanceof String k) {
+                p.put("paymentKey", "…" + (k.length() > 6 ? k.substring(k.length() - 6) : k));
+            }
+        }
+        return out;
     }
 
     private long count(String sql, Map<String, Object> params) {
@@ -143,8 +169,8 @@ public class AdminRepository {
             where = " WHERE \"status\" = :status";
             params.put("status", status);
         }
-        List<Map<String, Object>> payments = rows(
-                "SELECT * FROM \"Payment\"" + where + " ORDER BY \"createdAt\" DESC LIMIT :limit", params);
+        List<Map<String, Object>> payments = paymentRows(
+                "SELECT " + PAYMENT_COLS + " FROM \"Payment\"" + where + " ORDER BY \"createdAt\" DESC LIMIT :limit", params);
         Map<String, Map<String, Object>> users = userBriefs(distinct(payments, "userId"));
         Map<String, Map<String, Object>> subs = withSubscription
                 ? byId("SELECT \"id\", \"status\", \"planCode\" FROM \"Subscription\" WHERE \"id\" IN (:ids)",
@@ -203,7 +229,7 @@ public class AdminRepository {
                         + " FROM \"User\" u" + where + " ORDER BY u.\"createdAt\" DESC LIMIT :limit OFFSET :offset",
                 pageParams);
         Map<String, Map<String, Object>> subs = byId(
-                "SELECT * FROM \"Subscription\" WHERE \"userId\" IN (:ids)", distinct(items, "id"), "userId");
+                "SELECT " + SUBSCRIPTION_COLS + " FROM \"Subscription\" WHERE \"userId\" IN (:ids)", distinct(items, "id"), "userId");
         for (Map<String, Object> u : items) {
             Map<String, Object> counts = new LinkedHashMap<>();
             counts.put("plans", u.remove("plansCount"));
@@ -215,51 +241,55 @@ public class AdminRepository {
         return new Page(items, total);
     }
 
+    /** All user ids; only used to map a demo pseudonym back to a real id. */
+    public List<String> allUserIds() {
+        return jdbc.queryForList("SELECT \"id\" FROM \"User\"", Map.of(), String.class);
+    }
+
     public Optional<Map<String, Object>> findUserDetail(String userId) {
         Map<String, Object> p = Map.of("id", userId);
-        Optional<Map<String, Object>> found = one("SELECT * FROM \"User\" WHERE \"id\" = :id", p);
+        Optional<Map<String, Object>> found = one("SELECT " + USER_COLS + " FROM \"User\" WHERE \"id\" = :id", p);
         if (found.isEmpty()) {
             return Optional.empty();
         }
         Map<String, Object> user = found.get();
-        user.remove("password");
 
-        Map<String, Object> subscription = one("SELECT * FROM \"Subscription\" WHERE \"userId\" = :id", p).orElse(null);
+        Map<String, Object> subscription = one("SELECT " + SUBSCRIPTION_COLS + " FROM \"Subscription\" WHERE \"userId\" = :id", p).orElse(null);
         if (subscription != null) {
-            subscription.put("payments", rows(
-                    "SELECT * FROM \"Payment\" WHERE \"subscriptionId\" = :sid ORDER BY \"createdAt\" DESC LIMIT 50",
+            subscription.put("payments", paymentRows(
+                    "SELECT " + PAYMENT_COLS + " FROM \"Payment\" WHERE \"subscriptionId\" = :sid ORDER BY \"createdAt\" DESC LIMIT 50",
                     Map.of("sid", subscription.get("id"))));
         }
         user.put("subscription", subscription);
-        user.put("payments", rows(
-                "SELECT * FROM \"Payment\" WHERE \"userId\" = :id ORDER BY \"createdAt\" DESC LIMIT 50", p));
+        user.put("payments", paymentRows(
+                "SELECT " + PAYMENT_COLS + " FROM \"Payment\" WHERE \"userId\" = :id ORDER BY \"createdAt\" DESC LIMIT 50", p));
 
         List<Map<String, Object>> plans = rows(
-                "SELECT * FROM \"Plan\" WHERE \"userId\" = :id ORDER BY \"createdAt\" DESC LIMIT 20", p);
+                "SELECT " + PLAN_COLS + " FROM \"Plan\" WHERE \"userId\" = :id ORDER BY \"createdAt\" DESC LIMIT 20", p);
         Map<String, Map<String, Object>> planWorkspaces = byId(
-                "SELECT * FROM \"Workspace\" WHERE \"id\" IN (:ids)", distinct(plans, "workspaceId"), "id");
+                "SELECT " + WORKSPACE_COLS + " FROM \"Workspace\" WHERE \"id\" IN (:ids)", distinct(plans, "workspaceId"), "id");
         for (Map<String, Object> plan : plans) {
             plan.put("workspace", planWorkspaces.get((String) plan.get("workspaceId")));
-            plan.put("items", rows("SELECT * FROM \"PlanItem\" WHERE \"planId\" = :pid ORDER BY \"order\"",
+            plan.put("items", rows("SELECT " + PLAN_ITEM_COLS + " FROM \"PlanItem\" WHERE \"planId\" = :pid ORDER BY \"order\"",
                     Map.of("pid", plan.get("id"))));
         }
         user.put("plans", plans);
 
         List<Map<String, Object>> owned = rows(
-                "SELECT * FROM \"Workspace\" WHERE \"ownerId\" = :id ORDER BY \"createdAt\" DESC LIMIT 20", p);
+                "SELECT " + WORKSPACE_COLS + " FROM \"Workspace\" WHERE \"ownerId\" = :id ORDER BY \"createdAt\" DESC LIMIT 20", p);
         for (Map<String, Object> w : owned) {
             Map<String, Object> wp = Map.of("wid", w.get("id"));
             w.put("members", membersWithUser(wp));
             w.put("invites", rows("SELECT \"id\", \"email\", \"status\", \"expiresAt\", \"createdAt\" FROM \"WorkspaceInvite\""
                     + " WHERE \"workspaceId\" = :wid ORDER BY \"createdAt\" DESC LIMIT 50", wp));
-            w.put("plans", rows("SELECT * FROM \"Plan\" WHERE \"workspaceId\" = :wid ORDER BY \"createdAt\" DESC LIMIT 50", wp));
+            w.put("plans", rows("SELECT " + PLAN_COLS + " FROM \"Plan\" WHERE \"workspaceId\" = :wid ORDER BY \"createdAt\" DESC LIMIT 50", wp));
         }
         user.put("ownedWorkspaces", owned);
 
-        Map<String, Object> membership = one("SELECT * FROM \"WorkspaceMember\" WHERE \"userId\" = :id", p).orElse(null);
+        Map<String, Object> membership = one("SELECT " + MEMBER_COLS + " FROM \"WorkspaceMember\" WHERE \"userId\" = :id", p).orElse(null);
         if (membership != null) {
             Map<String, Object> wp = Map.of("wid", membership.get("workspaceId"));
-            Map<String, Object> workspace = one("SELECT * FROM \"Workspace\" WHERE \"id\" = :wid", wp).orElse(null);
+            Map<String, Object> workspace = one("SELECT " + WORKSPACE_COLS + " FROM \"Workspace\" WHERE \"id\" = :wid", wp).orElse(null);
             if (workspace != null) {
                 workspace.put("owner", userBriefs(List.of((String) workspace.get("ownerId"))).get((String) workspace.get("ownerId")));
                 workspace.put("members", membersWithUser(wp));
@@ -271,7 +301,7 @@ public class AdminRepository {
     }
 
     private List<Map<String, Object>> membersWithUser(Map<String, Object> wp) {
-        List<Map<String, Object>> members = rows("SELECT * FROM \"WorkspaceMember\" WHERE \"workspaceId\" = :wid LIMIT 50", wp);
+        List<Map<String, Object>> members = rows("SELECT " + MEMBER_COLS + " FROM \"WorkspaceMember\" WHERE \"workspaceId\" = :wid LIMIT 50", wp);
         Map<String, Map<String, Object>> users = userBriefs(distinct(members, "userId"));
         members.forEach(m -> m.put("user", users.get((String) m.get("userId"))));
         return members;
@@ -311,7 +341,7 @@ public class AdminRepository {
     }
 
     public List<Map<String, Object>> latestSubscriptionsWithUser(int limit) {
-        List<Map<String, Object>> subs = rows("SELECT * FROM \"Subscription\" ORDER BY \"updatedAt\" DESC LIMIT :limit",
+        List<Map<String, Object>> subs = rows("SELECT " + SUBSCRIPTION_COLS + " FROM \"Subscription\" ORDER BY \"updatedAt\" DESC LIMIT :limit",
                 Map.of("limit", limit));
         Map<String, Map<String, Object>> users = userBriefs(distinct(subs, "userId"));
         subs.forEach(s -> s.put("user", users.get((String) s.get("userId"))));
@@ -433,9 +463,9 @@ public class AdminRepository {
     /** Newest ApiUsage rows (all columns); search is matched case-insensitively against endpoint/userAgent. */
     public List<Map<String, Object>> recentApiUsage(String search, int limit) {
         if (search == null || search.isEmpty()) {
-            return rows("SELECT * FROM \"ApiUsage\" ORDER BY \"timestamp\" DESC LIMIT :limit", Map.of("limit", limit));
+            return rows("SELECT " + API_USAGE_COLS + " FROM \"ApiUsage\" ORDER BY \"timestamp\" DESC LIMIT :limit", Map.of("limit", limit));
         }
-        return rows("SELECT * FROM \"ApiUsage\" WHERE \"endpoint\" ILIKE :s OR \"userAgent\" ILIKE :s"
+        return rows("SELECT " + API_USAGE_COLS + " FROM \"ApiUsage\" WHERE \"endpoint\" ILIKE :s OR \"userAgent\" ILIKE :s"
                 + " ORDER BY \"timestamp\" DESC LIMIT :limit", Map.of("s", "%" + search + "%", "limit", limit));
     }
 }
