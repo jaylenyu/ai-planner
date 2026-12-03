@@ -10,7 +10,8 @@ import { PageLayout } from "@/components/custom/PageLayout";
 import { PlanInputForm } from "@/components/plan/PlanInputForm";
 import { PlanSummaryCard, ScheduleList } from "@/components/plan/ScheduleList";
 import { SavePanel } from "@/components/plan/SavePanel";
-import { ScheduleSkeleton } from "@/components/plan/ScheduleSkeleton";
+import { MapSlotSkeleton, PlanResultLayout } from "@/components/plan/PlanResultLayout";
+import { ScheduleSkeleton, SummarySkeleton } from "@/components/plan/ScheduleSkeleton";
 import { Alert } from "@/components/ui/alert";
 import { BottomSheet } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -25,14 +26,7 @@ import type { PlanItem } from "@/lib/types";
 
 const MapView = dynamic(
   () => import("@/components/plan/MapView").then((m) => m.MapView),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="grid h-42 place-items-center rounded-lg bg-surface-2 text-fg-muted lg:h-80">
-        <Spinner className="size-6" label="지도를 불러오는 중" />
-      </div>
-    ),
-  },
+  { ssr: false, loading: () => <MapSlotSkeleton /> },
 );
 
 const PlaceMapDialog = dynamic(
@@ -62,7 +56,7 @@ function PlanPageContent() {
   } = usePlanGenerate();
   const { isLoggedIn } = useAuth();
   const { workspace } = useWorkspace();
-  const resultsRef = useRef<HTMLElement>(null); // 결과 섹션 참조
+  const resultsRef = useRef<HTMLDivElement>(null); // 결과 영역 시작점(생성 시작 시 화면에 보이게 스크롤)
   const [selectedPlace, setSelectedPlace] = useState<PlanItem | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<number | null>(null);
   const [saveSheetOpen, setSaveSheetOpen] = useState(false);
@@ -110,6 +104,15 @@ function PlanPageContent() {
     void handleSubmit(draft.trim(), initialMode);
   }, [draft, handleSubmit, initialMode, isLoggedIn, shouldAutoGenerate]);
 
+  // 생성을 시작했을 때 결과 영역이 화면 아래쪽 절반에 있으면 시작점이 보이도록 부드럽게 내려준다.
+  useEffect(() => {
+    if (status !== "loading") return;
+    const el = resultsRef.current;
+    if (!el || el.getBoundingClientRect().top < window.innerHeight * 0.5) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [status]);
+
   const isDraft = status === "success" && !!result && "draftId" in result;
   const hasResultItems = status === "success" && !!result && result.items.length > 0;
 
@@ -128,13 +131,27 @@ function PlanPageContent() {
   const renderResultsPanel = () => {
     if (status === "loading") {
       return (
-        <section aria-busy="true" className="grid gap-5 animate-fade-in">
-          <div className="grid justify-items-center gap-3 py-2 text-center">
-            <p className="flex items-center gap-2.5 text-[1.0625rem] font-extrabold">
-              <Spinner className="size-5 text-brand-600" />
+        <PlanResultLayout
+          busy
+          className="animate-fade-in"
+          header={
+            <h2 className="flex items-center gap-2.5 text-h3">
+              <span className="grid size-8 place-items-center rounded-full bg-surface-2 text-brand-600">
+                <Spinner className="size-4.5" />
+              </span>
               AI가 최적 일정을 설계하고 있어요
-            </p>
-            <ul className="flex list-none flex-wrap justify-center gap-2">
+            </h2>
+          }
+          map={
+            <MapSlotSkeleton>
+              <span className="flex items-center gap-2">
+                <Route aria-hidden="true" className="size-4" />
+                지도는 일정이 완성되면 여기에 나타나요
+              </span>
+            </MapSlotSkeleton>
+          }
+          notices={
+            <ul className="flex list-none flex-wrap gap-2">
               {LOADING_STEPS.map(({ Icon, label }, i) => (
                 <li
                   key={label}
@@ -146,15 +163,10 @@ function PlanPageContent() {
                 </li>
               ))}
             </ul>
-          </div>
-          <div className="grid h-42 place-items-center gap-1 rounded-lg border-(length:--bw) border-border bg-map-land px-4 text-center text-caption font-bold text-fg-muted lg:h-48">
-            <span className="flex items-center gap-2">
-              <Route aria-hidden="true" className="size-4" />
-              지도는 일정이 완성되면 여기에 나타나요
-            </span>
-          </div>
-          <ScheduleSkeleton />
-        </section>
+          }
+          summary={<SummarySkeleton />}
+          list={<ScheduleSkeleton />}
+        />
       );
     }
 
@@ -189,66 +201,73 @@ function PlanPageContent() {
         );
       }
       return (
-        <section ref={resultsRef} className="flex flex-col gap-5 animate-fade-in-up">
-          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="flex items-center gap-2.5 text-h3">
-              <span className="grid size-8 place-items-center rounded-full bg-success text-on-type">
-                <Check aria-hidden="true" className="size-4.5" />
-              </span>
-              일정이 완성됐어요!
-            </h2>
-            {"planId" in result && (
-              <Button asChild variant="ghost" size="sm" className="w-full sm:w-auto">
-                <Link href={result.workspace ? "/workspace" : "/library"}>
-                  {result.workspace ? "커플 플랜으로 가기" : "보관함으로 가기"}
-                </Link>
-              </Button>
-            )}
-          </div>
-          {"workspace" in result && result.workspace && (
-            <Alert variant="info">
-              이 일정은 <strong>{result.workspace.name}</strong> 커플 플랜에
-              공유되었습니다.
-            </Alert>
-          )}
-          {result.unsupportedHints.length > 0 && (
-            <Alert variant="warn" title="아직 반영되지 않은 조건이 있어요">
-              <ul className="mt-1 list-disc pl-5">
-                {result.unsupportedHints.map((hint) => (
-                  <li key={hint}>{hint}</li>
-                ))}
-              </ul>
-            </Alert>
-          )}
-
-          <div className="order-first lg:order-none">
+        <PlanResultLayout
+          className="animate-fade-in"
+          header={
+            <>
+              <h2 className="flex items-center gap-2.5 text-h3">
+                <span className="grid size-8 place-items-center rounded-full bg-success text-on-type">
+                  <Check aria-hidden="true" className="size-4.5" />
+                </span>
+                일정이 완성됐어요!
+              </h2>
+              {"planId" in result && (
+                <Button asChild variant="ghost" size="sm">
+                  <Link href={result.workspace ? "/workspace" : "/library"}>
+                    {result.workspace ? "커플 플랜으로 가기" : "보관함으로 가기"}
+                  </Link>
+                </Button>
+              )}
+            </>
+          }
+          map={
             <MapView
               items={result.items}
               polyline={result.polyline}
               selectedOrder={selectedOrder}
               onSelect={setSelectedOrder}
             />
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-            <div className="grid content-start gap-5 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
-              <PlanSummaryCard
-                summary={result.summary}
-                totalDurationMin={result.totalDurationMin}
-                count={result.items.length}
-              />
-              {"draftId" in result && (
-                <Card className="hidden lg:block">
-                  <SavePanel
-                    saving={saveStatus === "saving"}
-                    saveError={saveError}
-                    hasWorkspace={!!workspace}
-                    onSave={(scope) => void handleSave(scope)}
-                  />
-                </Card>
+          }
+          mapFooter={
+            "draftId" in result ? (
+              <Card className="hidden lg:block">
+                <SavePanel
+                  saving={saveStatus === "saving"}
+                  saveError={saveError}
+                  hasWorkspace={!!workspace}
+                  onSave={(scope) => void handleSave(scope)}
+                />
+              </Card>
+            ) : null
+          }
+          notices={
+            <>
+              {"workspace" in result && result.workspace && (
+                <Alert variant="info">
+                  이 일정은 <strong>{result.workspace.name}</strong> 커플 플랜에
+                  공유되었습니다.
+                </Alert>
               )}
-            </div>
-            <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+              {result.unsupportedHints.length > 0 && (
+                <Alert variant="warn" title="아직 반영되지 않은 조건이 있어요">
+                  <ul className="mt-1 list-disc pl-5">
+                    {result.unsupportedHints.map((hint) => (
+                      <li key={hint}>{hint}</li>
+                    ))}
+                  </ul>
+                </Alert>
+              )}
+            </>
+          }
+          summary={
+            <PlanSummaryCard
+              summary={result.summary}
+              totalDurationMin={result.totalDurationMin}
+              count={result.items.length}
+            />
+          }
+          list={
+            <div className="min-w-0">
               <h3 className="sr-only">일정 상세</h3>
               <ScheduleList
                 items={result.items}
@@ -257,8 +276,8 @@ function PlanPageContent() {
                 onOpenPlace={setSelectedPlace}
               />
             </div>
-          </div>
-        </section>
+          }
+        />
       );
     }
 
@@ -292,13 +311,14 @@ function PlanPageContent() {
               loading={status === "loading"}
               initialRawInput={draft}
               initialMode={initialMode}
-              compact={status !== "idle"}
             />
           </Card>
           <p role="status" aria-live="polite" className="sr-only">
             {announcement}
           </p>
-          <div className="min-w-0 min-h-[300px]">{renderResultsPanel()}</div>
+          <div ref={resultsRef} className="min-w-0 min-h-[300px] scroll-mt-20">
+            {renderResultsPanel()}
+          </div>
         </div>
       </PageLayout>
 

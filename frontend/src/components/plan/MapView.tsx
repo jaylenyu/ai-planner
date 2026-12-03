@@ -268,8 +268,8 @@ export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewPro
       </div>
       <div
         className={cn(
-          'relative overflow-hidden rounded-lg border-(length:--bw) border-border bg-map-land lg:block lg:h-80',
-          collapsed ? 'hidden' : expanded ? 'h-[70dvh]' : 'h-42',
+          'relative overflow-hidden rounded-lg border-(length:--bw) border-border bg-map-land lg:block lg:aspect-square',
+          collapsed ? 'hidden' : expanded ? 'h-[70dvh] lg:h-auto' : 'aspect-square',
         )}
       >
         {hasNaverKey ? (
@@ -298,14 +298,14 @@ function MapFallback({
   const spanLat = Math.max(Math.max(...lats) - minLat, 1e-4);
   const spanLng = Math.max(Math.max(...lngs) - minLng, 1e-4);
   const x = (lng: number) => 10 + ((lng - minLng) / spanLng) * 80;
-  const y = (lat: number) => 50 - ((lat - minLat) / spanLat) * 40;
+  const y = (lat: number) => 90 - ((lat - minLat) / spanLat) * 80;
   const line = (polyline.length > 1 ? polyline : items.map((i) => [i.lat, i.lng])).map(([la, ln]) => `${x(ln)},${y(la)}`).join(' ');
 
   return (
     <>
-      <svg viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full overflow-visible">
-        <rect x="-400" y="54" width="900" height="400" className="fill-map-water" />
-        <ellipse cx="78" cy="22" rx="16" ry="9" className="fill-map-park" />
+      <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full overflow-visible">
+        <rect x="-400" y="92" width="900" height="400" className="fill-map-water" />
+        <ellipse cx="76" cy="26" rx="16" ry="11" className="fill-map-park" />
         <polyline points={line} fill="none" strokeLinejoin="round" strokeLinecap="round" className="stroke-map-road" strokeWidth="2.6" />
         <polyline points={line} fill="none" strokeLinejoin="round" strokeLinecap="round" stroke="var(--map-route)" strokeWidth="1.2" />
         {items.map((item) => {
