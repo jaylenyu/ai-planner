@@ -5,7 +5,6 @@ import { Coffee, Heart, Leaf, Map as MapIcon, Utensils, Zap, type LucideIcon } f
 import { Button } from '@/components/ui/button';
 import { Field, Textarea } from '@/components/ui/field';
 import { RadioCardGroup } from '@/components/ui/radio-card';
-import { cn } from '@/lib/utils';
 import { PlanMode } from '../../lib/types';
 
 interface PlanInputFormProps {
@@ -13,8 +12,6 @@ interface PlanInputFormProps {
   loading: boolean;
   initialRawInput?: string;
   initialMode?: PlanMode;
-  /** 생성을 시작한 뒤에는 한 줄 입력 바로 줄어든다(입력 상태는 그대로 유지). */
-  compact?: boolean;
 }
 
 const MODE_CONFIG: { mode: PlanMode; Icon: LucideIcon; label: string; desc: string }[] = [
@@ -22,12 +19,12 @@ const MODE_CONFIG: { mode: PlanMode; Icon: LucideIcon; label: string; desc: stri
   { mode: 'trip', Icon: MapIcon, label: '당일치기 여행', desc: '하루 일정 · 4~6곳 · 알찬 동선' },
 ];
 
-const EXAMPLES: { text: string; Icon: LucideIcon }[] = [
-  { text: '강남에서 데이트할 건데, 저녁은 파스타 먹고 영화 보는 코스로 짜줘', Icon: Utensils },
-  { text: '홍대에서 친구 3명이 놀 건데, 맛집 1곳, 카페 1곳, 액티비티 1곳 포함해서 하루 코스 짜줘', Icon: Zap },
-  { text: '이태원에서 데이트할 건데, 저녁 맛집 1곳, 분위기 좋은 카페 1곳, 산책 코스까지 추천해줘', Icon: Heart },
-  { text: '성수동에서 카페 2곳이랑 맛집 1곳 포함해서, 사진 찍기 좋은 코스로 짜줘', Icon: Coffee },
-  { text: '여의도에서 벚꽃 산책하고 맛집 1곳 가는 코스 짜줘. 저녁 8시 전에 끝나게 해줘', Icon: Leaf },
+const EXAMPLES: { label: string; text: string; Icon: LucideIcon }[] = [
+  { label: '강남 · 파스타와 영화', text: '강남에서 데이트할 건데, 저녁은 파스타 먹고 영화 보는 코스로 짜줘', Icon: Utensils },
+  { label: '홍대 · 친구들과 하루', text: '홍대에서 친구 3명이 놀 건데, 맛집 1곳, 카페 1곳, 액티비티 1곳 포함해서 하루 코스 짜줘', Icon: Zap },
+  { label: '이태원 · 저녁과 산책', text: '이태원에서 데이트할 건데, 저녁 맛집 1곳, 분위기 좋은 카페 1곳, 산책 코스까지 추천해줘', Icon: Heart },
+  { label: '성수동 · 카페와 사진', text: '성수동에서 카페 2곳이랑 맛집 1곳 포함해서, 사진 찍기 좋은 코스로 짜줘', Icon: Coffee },
+  { label: '여의도 · 벚꽃 산책', text: '여의도에서 벚꽃 산책하고 맛집 1곳 가는 코스 짜줘. 저녁 8시 전에 끝나게 해줘', Icon: Leaf },
 ];
 
 const MAX_LENGTH = 500;
@@ -37,7 +34,6 @@ export function PlanInputForm({
   loading,
   initialRawInput,
   initialMode,
-  compact = false,
 }: PlanInputFormProps) {
   const [rawInput, setRawInput] = useState(initialRawInput ?? '');
   const [mode, setMode] = useState<PlanMode>(initialMode ?? 'date');
@@ -58,26 +54,19 @@ export function PlanInputForm({
     }
   };
 
-  // 같은 DOM 위치를 유지한 채 클래스만 바꿔서, 생성 시작 후 한 줄 바로 줄어들어도 텍스트 영역의 포커스가 유지된다.
+  // 생성 전·중·후에 크기와 배치가 바뀌지 않는다(결과 영역이 흔들리지 않게 한 가지 모양만 쓴다).
   return (
     <form
       onSubmit={handleSubmit}
-      className={cn(
-        'grid min-w-0 grid-cols-[minmax(0,1fr)]',
-        compact
-          ? 'gap-3 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center'
-          : 'gap-6 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10',
-      )}
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10"
     >
-      <div className="grid min-w-0 content-start gap-5">
-        {compact ? null : (
-          <div>
-            <h1 className="text-h2 text-balance">
-              오늘 하루, <span className="text-brand-700">어디로 갈까요?</span>
-            </h1>
-            <p className="mt-2 text-body-lg text-fg-muted">자연어 한마디면 AI가 완벽한 일정을 만들어드려요</p>
-          </div>
-        )}
+      <div className="grid min-w-0 content-start gap-4">
+        <div>
+          <h1 className="text-h2 text-balance">
+            오늘 하루, <span className="text-brand-700">어디로 갈까요?</span>
+          </h1>
+          <p className="mt-2 text-body-lg text-fg-muted">자연어 한마디면 AI가 완벽한 일정을 만들어드려요</p>
+        </div>
         <RadioCardGroup
           legend="일정 종류"
           hideLegend
@@ -85,29 +74,27 @@ export function PlanInputForm({
           value={mode}
           onValueChange={(v) => setMode(v as PlanMode)}
           columns={2}
-          className={compact ? undefined : 'lg:[&>div]:grid-cols-1'}
+          className="lg:[&>div]:grid-cols-1"
           options={MODE_CONFIG.map(({ mode: m, Icon, label, desc }) => ({
             value: m,
             label,
-            description: compact ? undefined : desc,
+            description: desc,
             icon: <Icon aria-hidden="true" className="size-5" />,
             disabled: loading,
           }))}
         />
       </div>
 
-      <div className={cn('min-w-0', compact ? 'contents' : 'grid content-start gap-4')}>
+      <div className="grid min-w-0 content-start gap-3">
         <Field
-          label={<span className={compact ? 'sr-only' : undefined}>일정 설명</span>}
+          label="일정 설명"
           help={
-            compact ? undefined : (
-              <span className="flex justify-between gap-3">
-                <span>{MAX_LENGTH}자 이내로 적어주세요</span>
-                <span className="tnum">
-                  {rawInput.length} / {MAX_LENGTH}
-                </span>
+            <span className="flex justify-between gap-3">
+              <span>{MAX_LENGTH}자 이내로 적어주세요</span>
+              <span className="tnum">
+                {rawInput.length} / {MAX_LENGTH}
               </span>
-            )
+            </span>
           }
         >
           <Textarea
@@ -116,45 +103,41 @@ export function PlanInputForm({
             onChange={(e) => setRawInput(e.target.value.slice(0, MAX_LENGTH))}
             onKeyDown={handleKeyDown}
             placeholder="어디서 무엇을 하고 싶은지 자유롭게 적어주세요..."
-            rows={compact ? 1 : 5}
+            rows={3}
             maxLength={MAX_LENGTH}
             disabled={loading}
             inputMode="text"
-            className={cn(
-              'resize-none',
-              compact ? 'max-h-32 min-h-(--ctl-md) field-sizing-content py-2' : 'min-h-36',
-            )}
+            className="min-h-24 resize-none"
           />
         </Field>
 
-        {compact ? null : (
-          <div className="min-w-0">
-            <p className="mb-2 text-[0.9375rem] font-bold">예시로 시작하기</p>
-            <ul className="-mx-4 flex snap-x list-none gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:overflow-visible lg:px-0">
-              {EXAMPLES.map(({ text, Icon }) => (
-                <li key={text} className="w-[78%] shrink-0 snap-start sm:w-[55%] lg:w-auto">
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => {
-                      setRawInput(text);
-                      textareaRef.current?.focus();
-                    }}
-                    className="flex min-h-11 w-full cursor-pointer items-start gap-2.5 rounded-md border-(length:--bw) border-border bg-surface px-3.5 py-2.5 text-left text-caption leading-snug transition-colors hover:border-border-strong hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-fg-muted"
-                  >
-                    <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" />
-                    <span>{text}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <div className="min-w-0">
+          <p className="mb-2 text-[0.9375rem] font-bold">예시로 시작하기</p>
+          <ul className="flex list-none flex-wrap gap-2">
+            {EXAMPLES.map(({ label, text, Icon }) => (
+              <li key={label}>
+                <button
+                  type="button"
+                  disabled={loading}
+                  title={text}
+                  onClick={() => {
+                    setRawInput(text);
+                    textareaRef.current?.focus();
+                  }}
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-pill border-(length:--bw) border-border bg-surface px-3 text-caption font-bold transition-colors hover:border-border-strong hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-fg-muted"
+                >
+                  <Icon aria-hidden="true" className="size-3.5 shrink-0 text-brand-700" />
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
 
         <Button
           type="submit"
           size="lg"
-          className={compact ? 'w-full lg:w-auto' : 'w-full'}
+          className="w-full"
           disabled={!rawInput.trim() || loading}
           loading={loading}
         >

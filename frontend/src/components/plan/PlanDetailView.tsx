@@ -12,11 +12,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Spinner } from '@/components/ui/spinner';
 import { PLAN_ITEM_TYPES, TYPE_META } from '@/components/ui/type-icon';
 import { PlaceMapDialog } from '@/components/plan/PlaceMapDialog';
 import { EditItemDialog } from '@/components/plan/EditItemDialog';
 import { PlanMemoThread } from '@/components/plan/PlanMemoThread';
+import { MapSlotSkeleton } from '@/components/plan/PlanResultLayout';
 import { ScheduleList } from '@/components/plan/ScheduleList';
 import { NotificationBell } from '@/components/notification/NotificationBell';
 import { useCategories } from '@/hooks/useCategories';
@@ -27,11 +27,7 @@ import type { PlanItem, PlanSummary } from '@/lib/types';
 
 const MapView = dynamic(() => import('@/components/plan/MapView').then((m) => m.MapView), {
   ssr: false,
-  loading: () => (
-    <div className="grid h-42 place-items-center rounded-lg bg-surface-2 text-fg-muted lg:h-80">
-      <Spinner className="size-6" label="지도를 불러오는 중" />
-    </div>
-  ),
+  loading: () => <MapSlotSkeleton />,
 });
 
 const EMPTY_NEW_ITEM = {
