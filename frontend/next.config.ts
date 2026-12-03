@@ -108,7 +108,7 @@ const nextConfig: NextConfig = {
         {
           key: 'Permissions-Policy',
           value:
-            'camera=(), microphone=(), geolocation=(), payment=(self "https://*.tosspayments.com"), usb=(), bluetooth=(), serial=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=(), interest-cohort=()',
+            'camera=(), microphone=(), geolocation=(), payment=(self "https://*.tosspayments.com"), usb=(), bluetooth=(), serial=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=()',
         },
         { key: 'Reporting-Endpoints', value: 'csp-endpoint="/api/csp-report"' },
         { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicy },
