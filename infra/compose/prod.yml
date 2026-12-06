@@ -95,6 +95,14 @@ services:
     mem_reservation: 48m
     cpus: "0.25"
     pids_limit: 128
+    # 하드닝: 로컬에서 같은 이미지를 이 옵션으로 띄워 페이지(/, /login, /terms, sitemap, admin BFF)가 정상 응답함을 확인했다
+    # (test 스택에서 먼저 쓰던 설정과 동일). Next.js 는 /tmp 와 .next/cache 에만 쓴다. uid 1001 = Dockerfile 의 nextjs 사용자.
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /app/.next/cache:size=32m,uid=1001,gid=1001
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     logging: *default-logging
