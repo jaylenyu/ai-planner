@@ -165,9 +165,9 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
-          source: infra/docker-compose.ai-planner.test.yml
+          source: infra/compose/test.yml
           target: /srv/apps/ai-planner-test/
-          strip_components: 1
+          strip_components: 2
           overwrite: true
 
       - name: Rename synced test compose to compose.yml
@@ -182,9 +182,9 @@ jobs:
           script: |
             set -euo pipefail
             cd /srv/apps/ai-planner-test
-            if [ -f docker-compose.ai-planner.test.yml ]; then
-              cp -f docker-compose.ai-planner.test.yml compose.yml
-              rm -f docker-compose.ai-planner.test.yml
+            if [ -f test.yml ]; then
+              cp -f test.yml compose.yml
+              rm -f test.yml
             fi
 
       - name: Pull images and restart containers

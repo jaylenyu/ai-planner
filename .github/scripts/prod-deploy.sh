@@ -12,6 +12,7 @@
 #   smoke         읽기 전용 스모크 (smoke-plan-generate.sh SMOKE_MODE=readonly, 토큰 없이 공개/무인증 엔드포인트만)
 #   frontend      프론트 갱신 -> healthy 대기
 #   record        리소스 기록 + 관찰 명령 출력
+#   prune-images  배포 성공 후 이미지 보존 정책 적용(현재 + 직전 sha 만 남김). 로컬 이미지 정리 전용
 #   rollback      직전 이미지(또는 지정 이미지)로 백엔드 복구
 #
 # 환경변수: BACKEND_IMAGE, FRONTEND_IMAGE, GHCR_USER, GHCR_TOKEN, ROLLBACK_IMAGE(rollback 에서 직전 이미지 대신 사용)
@@ -24,6 +25,7 @@ FRONTEND=ai-planner-frontend
 POSTGRES=ai-planner-postgres
 SMOKE_SCRIPT=/tmp/smoke-plan-generate.sh
 PREV_FILE="$STACK_DIR/.prev-backend-image"   # replace 직전에 실행 중이던 이미지 참조(롤백 대상)
+PREV_FE_FILE="$STACK_DIR/.prev-frontend-image"   # frontend 교체 직전 이미지 참조(보존 정책용)
 STAGE="${1:-}"
 
 trap 'echo "[prod][${STAGE:-init}] FAILED (exit $?, line $LINENO)" >&2' ERR
@@ -202,6 +204,12 @@ stage_smoke() {
 stage_frontend() {
   : "${FRONTEND_IMAGE:?FRONTEND_IMAGE required}"
   cd "$STACK_DIR"
+  local fe_prev=""
+  fe_prev=$(docker inspect --format '{{.Config.Image}}' "$FRONTEND" 2>/dev/null || true)
+  if [ -n "$fe_prev" ] && [ "$fe_prev" != "$FRONTEND_IMAGE" ]; then
+    echo "$fe_prev" > "$PREV_FE_FILE"
+    log "직전 프론트 이미지 기록: $fe_prev"
+  fi
   # compose 의 ${FRONTEND_IMAGE} 로 sha 태그(ghcr.io/<owner>/ai-planner-frontend:<sha>)를 고정해 기동한다
   FRONTEND_IMAGE="$FRONTEND_IMAGE" docker compose -f compose.yml --env-file .env up -d --no-build --no-deps --pull never frontend
   wait_healthy "$FRONTEND" 60
@@ -224,6 +232,49 @@ stage_record() {
   ls -l /srv/backups/                                      # 배포 전 백업 확인
 롤백: Actions > Rollback Prod Backend 실행 (기본: 직전 이미지로 복구)
 EOF
+}
+
+# 이미지 보존 정책: ghcr.io/<owner>/ai-planner-{backend,frontend} 의 로컬 태그 중 아래만 남기고 untag 한다.
+#   - 컨테이너(중지된 것 포함)가 쓰는 이미지 = 현재 배포 + test 스택
+#   - 직전 이미지(PREV_FILE / PREV_FE_FILE)
+#   - :nestjs-rollback (NestJS 긴급 롤백용)
+#   - 위 이미지와 같은 이미지 ID 를 가리키는 다른 태그(:latest 등)
+# `docker image prune -a` 는 쓰지 않는다. 실행 중/롤백 이미지는 항상 보존되며, 사용 중인 이미지는 docker 가 삭제를 거부한다.
+stage_prune_images() {
+  local keep_refs keep_ids repo cand ref id tag
+  keep_refs=$(mktemp)
+  keep_ids=$(mktemp)
+
+  docker ps -a --format '{{.Image}}' >> "$keep_refs"
+  docker ps -aq | while read -r cid; do docker inspect --format '{{.Image}}' "$cid"; done >> "$keep_ids" || true
+  [ -s "$PREV_FILE" ] && cat "$PREV_FILE" >> "$keep_refs"
+  [ -s "$PREV_FE_FILE" ] && cat "$PREV_FE_FILE" >> "$keep_refs"
+  [ -n "${BACKEND_IMAGE:-}" ] && echo "$BACKEND_IMAGE" >> "$keep_refs"
+  [ -n "${FRONTEND_IMAGE:-}" ] && echo "$FRONTEND_IMAGE" >> "$keep_refs"
+
+  # 보존 대상 참조의 이미지 ID 도 보존 집합에 넣는다(같은 ID 를 가리키는 별칭 태그 보호)
+  while read -r ref; do
+    [ -n "$ref" ] || continue
+    docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null >> "$keep_ids" || true
+  done < "$keep_refs"
+
+  # 대상 저장소는 현재 컨테이너의 이미지에서 알아낸다(소유자 이름을 하드코딩하지 않는다)
+  for c in "$BACKEND" "$FRONTEND"; do
+    cand=$(docker inspect --format '{{.Config.Image}}' "$c" 2>/dev/null || true)
+    [ -n "$cand" ] || { log "$c 컨테이너가 없어 정리를 건너뜀"; continue; }
+    repo="${cand%:*}"
+    while read -r ref id; do
+      tag="${ref#*:}"
+      case "$tag" in "<none>"|nestjs-rollback|buildcache*) continue ;; esac
+      if grep -qxF "$ref" "$keep_refs" || grep -qxF "$id" "$keep_ids"; then
+        continue
+      fi
+      log "이미지 정리: $ref"
+      docker image rm "$ref" >/dev/null 2>&1 || log "  (삭제 건너뜀: 사용 중이거나 참조됨)"
+    done < <(docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' "$repo")
+  done
+  rm -f "$keep_refs" "$keep_ids"
+  df -h /
 }
 
 stage_rollback() {
@@ -272,6 +323,7 @@ case "$STAGE" in
   smoke) stage_smoke ;;
   frontend) stage_frontend ;;
   record) stage_record ;;
+  prune-images) stage_prune_images ;;
   rollback) stage_rollback ;;
-  *) echo "usage: $0 {precheck|backup|pull|free-memory|replace|verify-env|smoke|frontend|record|rollback}" >&2; exit 2 ;;
+  *) echo "usage: $0 {precheck|backup|pull|free-memory|replace|verify-env|smoke|frontend|record|prune-images|rollback}" >&2; exit 2 ;;
 esac
