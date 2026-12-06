@@ -1,0 +1,11 @@
+[Unit]
+Description=Run PostgreSQL backup daily
+
+[Timer]
+# 매일 03:10 UTC(한국시간 12:10). 사용자가 거의 없는 시간대가 아니어도 pg_dump 는 읽기 전용이라 영향이 작다.
+OnCalendar=*-*-* 03:10:00
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

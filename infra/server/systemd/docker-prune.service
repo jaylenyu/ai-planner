@@ -1,0 +1,9 @@
+[Unit]
+Description=Remove dangling Docker images
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# dangling(태그 없는) 이미지만 삭제한다. -a 는 직전 배포 이미지/롤백 이미지를 지우므로 쓰지 않는다.
+ExecStart=/usr/bin/docker image prune -f

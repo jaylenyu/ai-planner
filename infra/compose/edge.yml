@@ -1,0 +1,65 @@
+# 엣지 스택(nginx + certbot). 서버에서는 저장소의 infra/ 디렉터리 전체가 /srv/infra 로 복사돼 있다고 가정한다.
+#   docker compose -f /srv/infra/compose/edge.yml up -d nginx
+# 경로(../nginx)는 이 파일 위치(infra/compose/) 기준이다.
+#
+# proxy-net 은 prod/test 스택과 공유하는 외부 네트워크다(infra/server/bootstrap.sh 가 생성):
+#   docker network create proxy-net
+name: infra
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "3"
+
+services:
+  nginx:
+    image: nginx:1.29-alpine
+    container_name: infra-nginx
+    restart: unless-stopped
+    pull_policy: missing
+    mem_limit: 24m
+    mem_reservation: 12m
+    cpus: "0.1"
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/conf.d:/etc/nginx/conf.d:ro
+      - ../nginx/snippets:/etc/nginx/snippets:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks:
+      - proxy-net
+
+  # 인증서 갱신(profile ops: up 으로는 뜨지 않고 run 으로만 실행). infra/server/systemd/certbot-renew.service 가 하루 2회 실행한다.
+  # 주의: network_mode: none 을 쓰면 안 된다. renew 는 Let's Encrypt(ACME) 서버와 통신해야 한다(과거에 갱신이 막힌 원인).
+  certbot:
+    image: certbot/certbot:latest
+    pull_policy: missing
+    profiles: ["ops"]
+    container_name: infra-certbot
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt
+      - /var/www/certbot:/var/www/certbot
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["certbot renew --webroot -w /var/www/certbot --quiet"]
+
+networks:
+  proxy-net:
+    external: true

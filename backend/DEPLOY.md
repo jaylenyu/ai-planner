@@ -8,7 +8,7 @@
 - 롤백에 쓰는 NestJS 이미지는 GHCR `ai-planner-backend:nestjs-rollback` 으로 보존돼 있다(4.3절). 삭제하지 않는다.
 - test 스택은 서버 메모리 때문에 평소 정지해 둔다. 필요할 때만 `deploy-test.yml` 로 올리고 확인 후 내린다(5절).
 
-저장소에 있는 파일(Dockerfile, 워크플로, `infra/*.yml`, `.github/scripts/*`)을 근거로 작성했다.
+저장소에 있는 파일(Dockerfile, 워크플로, `infra/compose/*.yml`, `.github/scripts/*`)을 근거로 작성했다.
 서버(`/srv/apps/ai-planner/compose.yml`, nginx, `.env`)는 저장소에 없으므로 서버에서 직접 확인한 사실만 "확인됨"으로 적는다.
 
 ## 1. 파일 구성
@@ -22,10 +22,10 @@
 | `.github/workflows/deploy-test.yml` | **수동 전용** test 스택 배포(5절) |
 | `.github/workflows/deploy.yml` | `main` push: 이미지 build/push + prod 자동 배포(2절) |
 | `.github/workflows/rollback-prod.yml` | **수동 전용** prod 백엔드 롤백(4절) |
-| `.github/scripts/prod-deploy.sh` | prod 배포/롤백 서버 측 단계(precheck/backup/pull/free-memory/replace/verify-env/smoke/frontend/record/rollback) |
+| `.github/scripts/prod-deploy.sh` | prod 배포/롤백 서버 측 단계(precheck/backup/pull/free-memory/replace/verify-env/smoke/frontend/record/prune-images/rollback) |
 | `.github/scripts/smoke-plan-generate.sh` | 스모크. `SMOKE_MODE=readonly`(prod) / 기본 generate(test) |
-| `infra/docker-compose.ai-planner.prod.yml` | prod compose(postgres + backend + frontend). 서버 `/srv/apps/ai-planner/compose.yml` 로 동기화 |
-| `infra/docker-compose.ai-planner.test.yml` | test compose(backend + frontend). 서버 `/srv/apps/ai-planner-test/compose.yml` 로 동기화 |
+| `infra/compose/prod.yml` | prod compose(postgres + backend + frontend). 서버 `/srv/apps/ai-planner/compose.yml` 로 동기화 |
+| `infra/compose/test.yml` | test compose(backend + frontend). 서버 `/srv/apps/ai-planner-test/compose.yml` 로 동기화 |
 
 ### 이미지 빌드
 

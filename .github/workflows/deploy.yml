@@ -4,7 +4,9 @@ name: Deploy to Production
 # 백엔드는 Spring Boot(backend/Dockerfile, 컨텍스트는 저장소 루트). 서버 측 단계는 .github/scripts/prod-deploy.sh.
 # 흐름: 사전 점검 -> DB 백업 -> compose/env 동기화 -> 이미지 선 pull -> test 컨테이너 정지 -> 교체 -> 읽기 전용 스모크
 #       -> 공개 URL 확인. 교체 이후 실패하면 직전 이미지(:<직전 sha>)로 자동 롤백한다. 수동 롤백은 rollback-prod.yml.
-# 이미지 정리는 `docker image prune -f`(dangling 만)만 쓴다. `-a` 는 직전 이미지/롤백 이미지를 지우므로 금지.
+# 이미지 정리는 `docker image prune -f`(dangling 만)와, 배포 성공 후 prod-deploy.sh prune-images(현재 + 직전 sha 만 보존)만 쓴다.
+# `docker image prune -a` 는 직전 이미지/롤백 이미지를 지우므로 금지.
+# 빌드 캐시는 GHCR 의 :buildcache 태그(type=registry)를 쓴다. 이 태그는 서버로 pull 하지 않는다.
 # GHCR 의 :nestjs-rollback 태그는 NestJS 시절 마지막 이미지다. 덮어쓰거나 삭제하지 말 것(build-backend 의 guard 참고).
 on:
   push:
@@ -12,7 +14,7 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
-      - 'infra/docker-compose.ai-planner.prod.yml'
+      - 'infra/compose/prod.yml'
       - '.github/workflows/deploy.yml'
       - '.github/scripts/prod-deploy.sh'
       - '.github/scripts/smoke-plan-generate.sh'
@@ -101,8 +103,8 @@ jobs:
           file: backend/Dockerfile
           push: true
           tags: ${{ env.IMAGE_BACKEND }}:latest,${{ env.IMAGE_BACKEND }}:${{ github.sha }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,scope=backend,mode=max
+          cache-from: type=registry,ref=${{ env.IMAGE_BACKEND }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE_BACKEND }}:buildcache,mode=min
 
   build-frontend:
     name: Build & Push Frontend Image
@@ -143,11 +145,13 @@ jobs:
             NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
             REQUIRE_PUBLIC_ENV=${{ vars.REQUIRE_PUBLIC_ENV || '0' }}
             NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
-            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
             SENTRY_ORG=${{ secrets.SENTRY_ORG }}
             SENTRY_PROJECT=${{ secrets.SENTRY_PROJECT }}
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,scope=frontend,mode=max
+          # 토큰은 build-arg 가 아니라 BuildKit secret 으로 전달한다(이미지 레이어/히스토리에 남지 않는다).
+          secrets: |
+            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
+          cache-from: type=registry,ref=${{ env.IMAGE_FRONTEND }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE_FRONTEND }}:buildcache,mode=min
 
   deploy:
     name: Deploy to EC2
@@ -286,9 +290,9 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
-          source: infra/docker-compose.ai-planner.prod.yml
+          source: infra/compose/prod.yml
           target: /srv/apps/ai-planner/
-          strip_components: 1
+          strip_components: 2
           overwrite: true
 
       - name: Rename synced compose to compose.yml
@@ -303,9 +307,9 @@ jobs:
           script: |
             set -euo pipefail
             cd /srv/apps/ai-planner
-            if [ -f docker-compose.ai-planner.prod.yml ]; then
-              cp -f docker-compose.ai-planner.prod.yml compose.yml
-              rm -f docker-compose.ai-planner.prod.yml
+            if [ -f prod.yml ]; then
+              cp -f prod.yml compose.yml
+              rm -f prod.yml
             fi
 
       - name: Update env file
@@ -575,6 +579,8 @@ jobs:
           script: |
             set -euo pipefail
             bash /tmp/prod-deploy.sh record
+            # 배포가 성공한 뒤에만: 현재 + 직전 sha 이미지만 남기고 오래된 로컬 이미지를 정리한다
+            bash /tmp/prod-deploy.sh prune-images
             rm -f /tmp/smoke-plan-generate.sh
 
       - name: "Auto rollback to previous backend image"

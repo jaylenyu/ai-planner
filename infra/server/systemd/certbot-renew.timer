@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Dockerized certbot renewal twice daily
+
+[Timer]
+OnCalendar=*-*-* 00,12:15:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
