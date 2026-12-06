@@ -25,13 +25,18 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 # Stage 2: Runtime
 FROM eclipse-temurin:21-jre-alpine AS runner
+LABEL org.opencontainers.image.source="https://github.com/jaylenyu/ai-planner"
 WORKDIR /app
 
 RUN addgroup -g 1001 -S app && adduser -S app -u 1001 -G app \
  && chown app:app /app
 
 # 중첩 JAR 대신 풀어낸(app.jar + lib/) 레이아웃: AppCDS 가 클래스패스 JAR 를 요구하고, 중첩 JAR 로더 오버헤드도 없다.
-COPY --from=builder --chown=app:app /workspace/extracted ./
+# lib/(의존성, 변경이 드묾)와 app.jar(앱 코드, 매 배포 변경)를 별도 레이어로 나눈다. 의존성이 그대로면 lib 레이어는
+# 레지스트리/서버에서 재사용되어 pull 이 앱 jar + CDS 레이어만큼으로 줄어든다. COPY 는 파일 크기/mtime 을 보존하므로
+# CDS 아카이브의 클래스패스 검증(크기/mtime)은 그대로 통과한다.
+COPY --from=builder --chown=app:app /workspace/extracted/lib ./lib
+COPY --from=builder --chown=app:app /workspace/extracted/app.jar ./app.jar
 USER app
 
 # AppCDS: 컨텍스트를 refresh 까지만 올려(DB/외부 호출 없음) 로드된 클래스를 동적 아카이브로 저장한다.
@@ -58,8 +63,6 @@ ENV JAVA_OPTS="-XX:SharedArchiveFile=/app/app.jsa -XX:+UnlockDiagnosticVMOptions
  -XX:+ExitOnOutOfMemoryError"
 
 EXPOSE 4000
-# interval/timeout/retries는 기존과 동일. JVM 기동이 Node보다 느려 start-period만 늘렸다.
-HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:4000/health || exit 1
+# 헬스체크는 compose(infra/compose/*.yml)가 단일 출처로 정의한다.
 
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
