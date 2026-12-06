@@ -1,0 +1,12 @@
+[Unit]
+Description=Renew Let's Encrypt certificates via Docker Compose
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/infra
+# edge.yml 의 certbot(profile ops)을 일회성으로 실행한다. 인증서가 갱신되지 않았으면 아무 일도 하지 않는다.
+ExecStart=/usr/bin/docker compose -f /srv/infra/compose/edge.yml --profile ops run --rm certbot
+# 갱신 후 nginx 가 새 인증서를 읽도록 reload. nginx 가 꺼져 있어도 서비스는 실패로 처리하지 않는다(앞의 -).
+ExecStartPost=-/usr/bin/docker exec infra-nginx nginx -s reload
