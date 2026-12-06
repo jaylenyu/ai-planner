@@ -52,8 +52,8 @@
 ## D. 서버(EC2)
 
 - [ ] **보안그룹**: 22 는 본인 IP 만, 4100/3100(test 호스트 포트)은 인터넷에 열지 않는다(compose 가 이미 `127.0.0.1` 바인딩이지만 이중 방어), 80/443 만 공개. Postgres 5432 는 호스트에 공개하지 않는다(현재 compose 는 포트 미공개).
-- [ ] **nginx**: `infra/nginx/` 의 `rate-limit.conf`, `proxy-common.conf`(X-Forwarded-For 덮어쓰기), `security-headers.conf`(HSTS), `server-locations.conf.example` 을 `nginx/README.md` 순서로 적용(`nginx -t` 후 reload). 엔드포인트 경로 정규식은 실제 컨트롤러 경로와 대조한다.
-- [ ] **백업 cron**: `infra/backup/pg-backup.sh` 를 서버에 복사하고 헤더의 사전 준비를 마친 뒤 cron 등록. 분기마다 복구 리허설.
+- [ ] **nginx**: `infra/nginx/` 전체(레이트 리밋, X-Forwarded-For 덮어쓰기, HSTS 단일 출처 포함)를 서버 `/srv/infra/nginx/` 에 반영(`nginx -t` 후 reload). 순서와 확인 방법은 `docs/ops/lightsail-migration.md`. 엔드포인트 경로 정규식(`infra/nginx/snippets/rate-limit.conf`)은 실제 컨트롤러 경로와 대조한다.
+- [ ] **백업 cron**: `infra/server/bootstrap.sh` 가 `pg-backup.timer`(systemd, 매일, 7일 보관)를 설치한다. 오프사이트 업로드는 `infra/backup/pg-backup.sh` 헤더의 선택 절차 참고. 분기마다 복구 리허설.
 - [ ] `.env` 권한 600, 소유자 배포 사용자(`stat -c '%a %U' /srv/apps/ai-planner/.env`). `/srv/apps/ai-planner-test/.env` 도 동일.
 - [ ] **배포 전용 SSH 키**: 배포용 키를 로컬 접속 키와 별도로 만들어 `EC2_SSH_KEY` 에 등록하고, `authorized_keys` 항목에 `no-agent-forwarding,no-port-forwarding,no-X11-forwarding` 옵션을 붙인다. GitHub Actions 는 발신 IP 가 고정이 아니라 `from=` 제한은 못 쓰고, `command=` 제한은 ssh-action 의 스크립트 전달 방식과 충돌하므로 권장하지 않는다.
 - [ ] **test 분리**(test 를 다시 켜기 전): `test-isolation.md` 의 DB 롤 분리와 prod DB `REVOKE CONNECT`.

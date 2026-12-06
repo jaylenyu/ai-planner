@@ -1,6 +1,6 @@
 # test 스택 분리
 
-test 스택(`infra/docker-compose.ai-planner.test.yml`, 배포는 수동 `Deploy to Test (manual)`)은 평소 **정지 상태**가 의도다. 다시 켜기 전에 아래를 끝낸다.
+test 스택(`infra/compose/test.yml`, 배포는 수동 `Deploy to Test (manual)`)은 평소 **정지 상태**가 의도다. 다시 켜기 전에 아래를 끝낸다.
 
 ## 코드로 이미 적용된 것
 
@@ -12,7 +12,7 @@ test 스택(`infra/docker-compose.ai-planner.test.yml`, 배포는 수동 `Deploy
 | seed 자격증명 제거 | test .env 에서 `SEED_*` 삭제, `ADMIN_PUBLIC_LOGIN_ENABLED=false` 고정 |
 | 포트 | `127.0.0.1:4100:4000`, `127.0.0.1:3100:3000` (외부 직접 접근 불가) |
 | 하드닝 선적용 | test 컨테이너에 `read_only`, `tmpfs`, `cap_drop: [ALL]`, `no-new-privileges`, `pids_limit` |
-| 초기 설정 스크립트 | `infra/setup-test-server.sh` 가 prod .env 를 복사하지 않고 템플릿에서 생성, 전용 DB 롤 생성 |
+| 초기 설정 스크립트 | `infra/server/setup-test-server.sh` 가 prod .env 를 복사하지 않고 템플릿에서 생성, 전용 DB 롤 생성 |
 
 ## 서버 작업이 필요한 것 (코드로 못 바꿈)
 

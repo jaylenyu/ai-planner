@@ -124,7 +124,7 @@ ai-planner/
 │       ├── lib/              # API client, 세션, 타입, 서버 유틸
 │       ├── stores/           # Zustand (authStore)
 │       └── proxy.ts          # 보호 경로 인증 리다이렉트
-├── infra/                    # Compose, Nginx 설정, 테스트 서버 초기화
+├── infra/                    # Compose, Nginx 설정, 서버 구축 스크립트/systemd (infra/README.md)
 ├── scripts/                  # 서버 유틸 (CloudWatch agent 설치)
 ├── docs/                     # 릴리스/버저닝 정책
 ├── .env.production.template
@@ -436,10 +436,10 @@ npm run build
 | 운영 스택 | `/srv/apps/ai-planner` (`ai-planner-backend`, `ai-planner-frontend`) |
 | 테스트 스택 | `/srv/apps/ai-planner-test` (`ai-planner-backend-test`, `ai-planner-frontend-test`). 평소 정지 상태이며 필요할 때만 수동 배포 |
 | DB | `ai-planner-postgres` 하나를 공유하고 DB만 분리 (`aiplanner`, `aiplanner_test`) |
-| Reverse proxy | `infra-nginx`. 설정 원본은 `infra/nginx-test-server-block.conf`, 서버 경로는 `/srv/infra/nginx/conf.d/` |
+| Reverse proxy | `infra-nginx`. 설정 원본은 `infra/nginx/`, 서버 경로는 `/srv/infra/nginx/` |
 | TLS | Let's Encrypt (certbot) |
 
-- Compose 원본은 `infra/`에 있고 배포할 때 서버에 `compose.yml`로 동기화됩니다.
+- Compose 원본은 `infra/compose/`에 있고 배포할 때 서버에 `compose.yml`로 동기화됩니다.
 - 서버가 t3.micro(RAM 916MB)라 운영 백엔드(약 250MB)와 test 백엔드+프론트(약 300MB)를 동시에 켜면 스왑이 폭주합니다. test 스택은 확인이 끝나면 내립니다.
 - 백엔드 컨테이너 메모리는 `mem_limit: 320m`, `mem_reservation: 256m`, healthcheck `start_period: 30s`를 권고합니다. 한도 256MB 이하에서는 부하 시험 중 OOMKilled가 발생했습니다. 근거와 실측 수치는 `backend/MEMORY.md`에 있습니다.
 - 현재 Compose에는 Redis 서비스와 `REDIS_*` 환경변수가 없습니다. 운영과 테스트 모두 Redis 의존 기능(로그인 실패 잠금, 캡차 재사용 방지, 장소 검색 L2 캐시, alias 학습)이 꺼진 상태입니다.
