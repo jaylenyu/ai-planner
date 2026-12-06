@@ -3,7 +3,7 @@
 #
 # 실행 예 (호스트는 변수로 지정. 공개 저장소에 서버 IP 를 적지 않는다):
 #   scp .env.test.template "$EC2_USER@$EC2_HOST:/tmp/env.test.template"
-#   ssh "$EC2_USER@$EC2_HOST" 'TEST_ENV_TEMPLATE=/tmp/env.test.template TEST_DATABASE_URL=postgresql://<test_role>:<pw>@postgres:5432/aiplanner_test bash -s' < infra/setup-test-server.sh
+#   ssh "$EC2_USER@$EC2_HOST" 'TEST_ENV_TEMPLATE=/tmp/env.test.template TEST_DATABASE_URL=postgresql://<test_role>:<pw>@postgres:5432/aiplanner_test bash -s' < infra/server/setup-test-server.sh
 #
 # 중요: prod .env 를 복사하지 않는다. test 는 prod 와 JWT_SECRET/AWS_*/TOSS_*/SEED_*/DB 비밀번호를 공유하면 안 된다.
 #       .env 는 .env.test.template 에서 만들고, 비밀 값은 직접 채운다(docs/security/test-isolation.md 의 변수 목록 참고).
@@ -102,13 +102,13 @@ SQL
 echo "롤 ${TEST_DB_USER} / DB ${TEST_DB_NAME} 준비 완료. prod DB 접근 차단(REVOKE CONNECT)은 docs/security/test-isolation.md 참고."
 
 echo "=== [4] compose.yml ==="
-echo "compose.yml 은 deploy-test.yml 이 infra/docker-compose.ai-planner.test.yml 을 $STACK_DIR/compose.yml 로 배포한다(수동 링크 불필요)."
+echo "compose.yml 은 deploy-test.yml 이 infra/compose/test.yml 을 $STACK_DIR/compose.yml 로 배포한다(수동 링크 불필요)."
 
 echo ""
 echo "=== 초기 설정 완료 ==="
 echo "다음 단계:"
 echo "  1. GitHub Secrets 에 TEST_* 등록 (docs/security/user-checklist.md)"
-echo "  2. nginx test server block 추가 후 reload (infra/nginx-test-server-block.conf), certbot 으로 인증서 발급"
+echo "  2. nginx test 서버 블록 활성화(infra/nginx/conf.d/test.conf.disabled 상단 절차), certbot 으로 인증서 발급"
 echo "  3. DNS 콘솔에서 ${TEST_HOST_DOMAIN} A 레코드 -> 서버 공인 IP"
 echo "  4. Google OAuth 콘솔에 https://${TEST_HOST_DOMAIN}/api/auth/google/callback redirect URI 추가"
 echo "  5. Actions > 'Deploy Canary (manual)' 로 이미지 빌드 후 'Deploy to Test (manual)' 실행 (둘 다 confirm 입력 필요)"

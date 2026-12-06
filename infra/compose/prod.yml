@@ -1,4 +1,16 @@
+# prod 스택(postgres + backend + frontend). deploy.yml 이 서버 /srv/apps/ai-planner/compose.yml 로 동기화한다.
+# 같은 디렉터리의 .env 가 compose 변수 치환(${VAR})과 backend env_file 의 원본이다. 키 목록은 infra/env/*.env.example.
+#
+# 이미지는 배포 때 BACKEND_IMAGE / FRONTEND_IMAGE(ghcr.io/<owner>/ai-planner-<svc>:<sha>)로 고정한다.
+# 값이 없으면 :latest 를 쓴다(수동 실행 시에는 항상 지정). 배포 스크립트가 선 pull 후 --pull never 로 기동한다.
+# JVM 옵션/메모리 한도 근거: backend/MEMORY.md. 헬스체크와 NODE_OPTIONS 는 이 파일이 단일 출처다(Dockerfile 에는 없다).
 name: ai-planner
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   postgres:
@@ -7,11 +19,7 @@ services:
     restart: unless-stopped
     mem_limit: 160m
     mem_reservation: 64m
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *default-logging
     command:
       - postgres
       - -c
@@ -38,8 +46,6 @@ services:
       - app-net
 
   backend:
-    # Spring Boot 백엔드. 이미지는 deploy.yml 이 BACKEND_IMAGE(ghcr.io/<owner>/ai-planner-backend:<sha>)로 고정해 기동한다.
-    # 값이 없으면 :latest 를 쓴다(수동 compose 실행 시 주의: 항상 BACKEND_IMAGE 를 지정). 한도/JVM 옵션/헬스체크 근거: backend/MEMORY.md
     image: ${BACKEND_IMAGE:-ghcr.io/jaylenyu/ai-planner-backend:latest}
     container_name: ai-planner-backend
     env_file: .env
@@ -51,11 +57,7 @@ services:
     pids_limit: 256
     security_opt:
       - no-new-privileges:true
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *default-logging
     environment:
       PORT: 4000
       # PaymentService 가 NODE_ENV 를 읽는다.
@@ -67,6 +69,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # SIGTERM 후 진행 중 요청/트랜잭션을 마칠 시간(Spring graceful shutdown). 기본 10s 로는 SIGKILL 될 수 있다.
+    stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
       interval: 30s
@@ -78,12 +82,13 @@ services:
       - proxy-net
 
   frontend:
-    # 이미지는 deploy.yml 이 FRONTEND_IMAGE(ghcr.io/<owner>/ai-planner-frontend:<sha>)로 고정해 기동한다(backend 와 같은 방식).
-    # 값이 없으면 :latest. pull_policy: always 는 제거했다(배포 스크립트가 선 pull 후 --pull never 로 기동).
-    # TODO(보류): env_file: .env 로 모든 서버 비밀이 프론트에 주입된다. 서비스별 environment 최소화안은 docs/security/hardening-proposals.md.
     image: ${FRONTEND_IMAGE:-ghcr.io/jaylenyu/ai-planner-frontend:latest}
     container_name: ai-planner-frontend
-    env_file: .env
+    # env_file 을 쓰지 않는다: 프론트에는 DB 비밀번호/외부 API 키 같은 서버 비밀을 주지 않고,
+    # 런타임에 실제로 읽는 변수만 아래에 명시한다(값은 같은 디렉터리 .env 에서 ${VAR} 로 치환).
+    # 근거: frontend/src, next.config.ts, instrumentation*.ts, sentry.*.config.ts 의 process.env 사용처.
+    # NEXT_PUBLIC_* 는 빌드 때 번들에 박히므로 런타임 주입이 필요 없다(NEXT_PUBLIC_API_URL 은 서버 코드가 읽으므로 안전하게 전달).
+    # 새 변수를 코드에서 읽기 시작하면 여기에도 추가해야 한다(누락되면 프론트에서 undefined).
     restart: unless-stopped
     init: true
     mem_limit: 96m
@@ -92,14 +97,18 @@ services:
     pids_limit: 128
     security_opt:
       - no-new-privileges:true
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *default-logging
     environment:
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=96
+      JWT_SECRET: ${JWT_SECRET:-}
+      BACKEND_URL: ${BACKEND_URL:-}
+      APP_URL: ${APP_URL:-}
+      FRONTEND_URL: ${FRONTEND_URL:-}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+      ADMIN_PUBLIC_LOGIN_ENABLED: ${ADMIN_PUBLIC_LOGIN_ENABLED:-}
+      SEED_PUBLIC_ADMIN_EMAIL: ${SEED_PUBLIC_ADMIN_EMAIL:-}
+      SEED_PUBLIC_ADMIN_PASSWORD: ${SEED_PUBLIC_ADMIN_PASSWORD:-}
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
       interval: 30s
