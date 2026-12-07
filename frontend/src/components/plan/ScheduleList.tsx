@@ -16,6 +16,8 @@ interface ScheduleListProps {
   onOpenPlace?: (item: PlanItem) => void;
   /** 주면 카드 아래 동작 영역을 직접 그린다(상세 화면의 수정/삭제). onOpenPlace 보다 우선한다. */
   renderActions?: (item: PlanItem) => React.ReactNode;
+  /** 목록이 새로 나타날 때 카드를 순서대로 등장시킨다(일정 생성 결과 화면). */
+  staggerIn?: boolean;
 }
 
 const SOURCE_LABEL: Record<NonNullable<PlanItem["source"]>, string> = {
@@ -38,7 +40,10 @@ function renderTime(time: string) {
   );
 }
 
+/** 1km 미만은 m, 10km 이상은 소수점 없이, 그 사이는 소수 한 자리. */
 function formatDistanceKm(distanceKm: number): string {
+  if (distanceKm < 1) return `${Math.round(distanceKm * 1000)}m`;
+  if (distanceKm >= 10) return `${Math.round(distanceKm)}km`;
   return `${distanceKm.toFixed(1)}km`;
 }
 
@@ -71,19 +76,22 @@ export function PlanSummaryCard({
   );
 }
 
-export function ScheduleList({ items, selectedOrder, onSelect, onOpenPlace, renderActions }: ScheduleListProps) {
+export function ScheduleList({ items, selectedOrder, onSelect, onOpenPlace, renderActions, staggerIn }: ScheduleListProps) {
   return (
     <Timeline aria-label="일정 목록" className="min-w-0">
       {items.flatMap((item, idx) => {
         const rows = [];
+        // hop 과 stop 이 한 줄에 하나씩 번갈아 나오므로 등장 순번은 idx*2 부터 센다.
+        const enter = (n: 0 | 1) => (staggerIn ? idx * 2 + n : undefined);
         if (idx > 0 && item.distanceFromPrev !== undefined && item.distanceFromPrev > 0) {
           rows.push(
-            <TimelineHop key={`hop-${item.order}`}>이전 장소에서 {formatDistanceKm(item.distanceFromPrev)}</TimelineHop>,
+            <TimelineHop key={`hop-${item.order}`} enterIndex={enter(0)}>이전 장소에서 {formatDistanceKm(item.distanceFromPrev)}</TimelineHop>,
           );
         }
         rows.push(
           <TimelineStop
             key={item.order}
+            enterIndex={enter(1)}
             index={item.order}
             time={renderTime(item.time)}
             name={item.name}
