@@ -108,7 +108,6 @@ export default function DashboardPage() {
     <PageLayout>
       <div className="grid gap-6">
         <div className="grid gap-1">
-          <p className="text-label font-bold text-brand-700">Dashboard</p>
           <h1 className="text-h2">오늘의 커플 플랜 허브</h1>
           <p className="max-w-[60ch] break-keep text-body text-fg-muted">
             파트너 연결 상태와 최근 일정, 구독 상태를 한 번에 보고 바로 새 일정을 시작할 수 있습니다.
@@ -129,9 +128,6 @@ export default function DashboardPage() {
             <div className="flex flex-wrap gap-2">
               <Button asChild>
                 <Link href={workspaceCard.ctaHref}>{workspaceCard.ctaLabel}</Link>
-              </Button>
-              <Button asChild variant="ghost">
-                <Link href="/library">보관함 보기</Link>
               </Button>
             </div>
           </Card>
@@ -180,7 +176,7 @@ export default function DashboardPage() {
           </Card>
         </div>
 
-        <div className="grid items-stretch gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+        <div className="grid items-start gap-6 lg:grid-cols-[1.15fr_0.85fr]">
           <Card className="grid content-start gap-4">
             <div className="grid gap-1">
               <h2 className="flex items-center gap-2 text-[1.0625rem] font-extrabold">
@@ -226,11 +222,6 @@ export default function DashboardPage() {
                 <Plus aria-hidden="true" className="size-4" />
                 일정 만들기
               </Button>
-              <Button asChild variant="ghost">
-                <Link href="/plan" scroll>
-                  고급 입력으로 이동
-                </Link>
-              </Button>
             </div>
           </Card>
 
@@ -238,6 +229,7 @@ export default function DashboardPage() {
             <h2 className="flex items-center gap-2 text-[1.0625rem] font-extrabold">
               <Bell aria-hidden="true" className="size-4 text-brand-600" />
               최근 활동
+              {!notificationsLoading && unreadCount > 0 && <Badge variant="neutral">새 알림 {unreadCount}</Badge>}
             </h2>
             {notificationsLoading ? (
               <div aria-busy="true" className="grid gap-2">
@@ -249,12 +241,6 @@ export default function DashboardPage() {
               </div>
             ) : (
               <>
-                <p className="rounded-md bg-surface-2 px-3 py-2 text-body">
-                  <b>읽지 않은 알림 {unreadCount}건</b>
-                  <span className="block text-fg-muted">
-                    공유 일정과 커플 플랜 변경사항을 빠르게 확인하세요.
-                  </span>
-                </p>
                 {latestNotifications.length === 0 ? (
                   <p className="rounded-md border-(length:--bw) border-dashed border-border-strong px-3 py-4 text-body text-fg-muted">
                     새 알림이 없습니다.
@@ -273,9 +259,6 @@ export default function DashboardPage() {
                     ))}
                   </ul>
                 )}
-                <Button asChild variant="ghost" className="mt-auto self-start">
-                  <Link href="/workspace">커플 플랜으로 이동</Link>
-                </Button>
               </>
             )}
           </Card>
@@ -287,15 +270,11 @@ export default function DashboardPage() {
               <Library aria-hidden="true" className="size-4 text-brand-600" />
               보관함 요약
             </h2>
-            {!plansLoading && (
-              <p className="tnum text-caption text-fg-muted">
-                개인 <b className="text-[1rem] text-fg">{plans.length}</b>
-                <span className="mx-2" aria-hidden="true">
-                  ·
-                </span>
-                최근 <b className="text-[1rem] text-fg">{recentPlans.length}</b>
-              </p>
-            )}
+            <Button asChild variant="quiet" size="sm" className="-mr-2">
+              <Link href="/library">
+                {plansLoading ? "보관함" : `전체 ${plans.length}개 보기`}
+              </Link>
+            </Button>
           </div>
           {plansLoading ? (
             <div aria-busy="true" className="grid gap-2">
@@ -328,9 +307,6 @@ export default function DashboardPage() {
               ))}
             </ul>
           )}
-          <Button asChild variant="ghost" className="self-start">
-            <Link href="/library">보관함으로 이동</Link>
-          </Button>
         </Card>
       </div>
     </PageLayout>

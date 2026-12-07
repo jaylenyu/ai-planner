@@ -466,12 +466,14 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Smooth transitions globally — timing function only, not property declaration.
-   Layout-affecting properties (width, height, padding) are excluded to prevent CLS. */
-*,
-*::before,
-*::after {
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+/* 전환의 기본 타이밍 함수(속성은 지정하지 않는다. width/height/padding 은 CLS 방지를 위해 전환하지 않는다).
+   @layer base 안에 둬야 ease-out-soft 같은 유틸리티가 이긴다. 레이어 밖에 두면 모든 유틸리티의 이징을 덮어쓴다. */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    transition-timing-function: var(--ease-inout);
+  }
 }
 
 /* 내부 스크롤 영역(칩 줄, 탭 줄, 다이얼로그)의 스크롤바는 숨기되 스크롤은 유지한다.
@@ -490,7 +492,7 @@ body {
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -518,11 +520,11 @@ body {
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.5s ease-out both;
+  animation: fadeInUp 0.4s var(--ease-out) both;
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.4s ease-out both;
+  animation: fadeIn 0.25s var(--ease-out) both;
 }
 
 /* 스켈레톤은 그라데이션 없이 단색 pulse */

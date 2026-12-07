@@ -18,7 +18,6 @@ export function Footer() {
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1.15fr_0.85fr_0.9fr] lg:gap-12">
           <div className="space-y-3">
             <p className="text-lg font-extrabold tracking-tight text-fg">DatePlanner</p>
-            <p className="text-sm font-medium text-fg">AI 일정 플래너</p>
             <p className="max-w-md text-sm leading-6">
               자연어 한마디로 데이트 코스와 당일 여행 일정을 더 빠르고
               자연스럽게 만드는 플래너입니다.
@@ -26,7 +25,7 @@ export function Footer() {
           </div>
 
           <div className="space-y-1">
-            <p className="text-sm font-bold text-fg">Policy</p>
+            <p className="text-sm font-bold text-fg">약관과 안내</p>
             <div className="flex flex-col items-start text-sm">
               <button type="button" onClick={() => setPolicyType('terms')} className={policyLinkClass}>
                 이용약관
@@ -41,10 +40,9 @@ export function Footer() {
           </div>
 
           <div className="space-y-3">
-            <p className="text-sm font-bold text-fg">Support</p>
+            <p className="text-sm font-bold text-fg">문의</p>
             <div className="space-y-2 text-sm leading-6">
               <p>
-                문의:{' '}
                 <a
                   href="mailto:jaylenyu96@gmail.com"
                   className="rounded-sm font-medium text-fg underline-offset-2 transition-colors hover:text-brand-700 hover:underline"
@@ -52,8 +50,7 @@ export function Footer() {
                   jaylenyu96@gmail.com
                 </a>
               </p>
-              <p>개인정보 보호책임자: 유정인</p>
-              <p>직책: CTO / 기술 총괄</p>
+              <p>개인정보 보호책임자: 유정인 (CTO)</p>
             </div>
           </div>
         </div>
