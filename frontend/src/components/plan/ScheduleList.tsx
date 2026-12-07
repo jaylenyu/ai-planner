@@ -110,7 +110,7 @@ export function ScheduleList({ items, selectedOrder, onSelect, onOpenPlace, rend
               renderActions ? (
                 renderActions(item)
               ) : onOpenPlace ? (
-                <Button type="button" variant="ghost" size="sm" onClick={() => onOpenPlace(item)}>
+                <Button type="button" variant="quiet" size="sm" className="-ml-2" onClick={() => onOpenPlace(item)}>
                   <ExternalLink aria-hidden="true" className="size-4" />
                   네이버 지도에서 열기
                   <span className="sr-only"> ({item.name})</span>
