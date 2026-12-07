@@ -11,7 +11,7 @@ export function PageLayout({ children, className }: PageLayoutProps) {
       <main
         id="main"
         className={cn(
-          "mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8",
+          "mx-auto max-w-6xl px-4 py-4 sm:px-6 sm:py-6",
           className,
         )}
       >

@@ -26,14 +26,14 @@ export function PlanMemoThread({
     <div className="space-y-4">
       <div className="space-y-3">
         {memos.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-surface-2 px-4 py-5 text-sm text-fg-muted">
+          <div className="rounded-md border border-border bg-surface-2 px-4 py-5 text-sm text-fg-muted">
             아직 메모가 없습니다.
           </div>
         ) : (
           memos.map((memo) => (
             <div
               key={memo.id}
-              className="rounded-2xl border border-border bg-surface px-4 py-3"
+              className="rounded-md border border-border bg-surface px-4 py-3"
             >
               <div className="flex items-center justify-between gap-3">
                 <div>

@@ -8,7 +8,7 @@ export function TermsContent({ embedded = false }: TermsContentProps) {
       className={
         embedded
           ? 'space-y-8 text-sm leading-relaxed text-fg'
-          : 'rounded-3xl bg-surface p-10 shadow-pop'
+          : 'rounded-lg bg-surface p-10 shadow-pop'
       }
     >
       <header className="mb-10 border-b border-border pb-6">

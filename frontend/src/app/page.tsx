@@ -79,7 +79,7 @@ export default async function Home() {
           className="bg-hero border-b-(length:--bw) border-border"
           aria-labelledby="hero-heading"
         >
-          <div className="mx-auto grid max-w-280 items-center gap-10 px-4 py-[clamp(3rem,7vw,5.5rem)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] lg:gap-14">
+          <div className="mx-auto grid max-w-280 items-center gap-10 px-4 py-[clamp(2.5rem,6vw,4rem)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] lg:gap-14">
             <div className="grid justify-items-start gap-6">
               <h1
                 id="hero-heading"
@@ -119,7 +119,7 @@ export default async function Home() {
         {/* ── FEATURES ── */}
         <section
           id="features"
-          className="py-[clamp(3.5rem,6vw,6rem)]"
+          className="py-[clamp(2.5rem,5vw,4rem)]"
           aria-labelledby="features-heading"
         >
           <div className="mx-auto grid max-w-280 items-start gap-6 px-4 sm:px-6 lg:grid-cols-[4fr_7fr] lg:gap-14">
@@ -162,7 +162,7 @@ export default async function Home() {
         {/* ── WORKFLOW ── */}
         <section
           id="workflow"
-          className="bg-surface-2 py-[clamp(3.5rem,6vw,6rem)]"
+          className="bg-surface-2 py-[clamp(2.5rem,5vw,4rem)]"
           aria-labelledby="workflow-heading"
         >
           <div className="mx-auto grid max-w-280 items-start gap-8 px-4 sm:px-6 lg:grid-cols-[4fr_7fr] lg:gap-14">
@@ -181,7 +181,7 @@ export default async function Home() {
         {/* ── PRICING ── */}
         <section
           id="pricing"
-          className="py-[clamp(3.5rem,6vw,6rem)]"
+          className="py-[clamp(2.5rem,5vw,4rem)]"
           aria-labelledby="pricing-heading"
         >
           <div className="mx-auto grid max-w-280 items-start gap-8 px-4 sm:px-6 lg:grid-cols-[4fr_7fr] lg:gap-14">
@@ -199,7 +199,7 @@ export default async function Home() {
 
         {/* ── CTA ── */}
         <section
-          className="border-t-(length:--bw) border-border bg-surface-2 py-[clamp(3.5rem,6vw,6rem)]"
+          className="border-t-(length:--bw) border-border bg-surface-2 py-[clamp(2.5rem,5vw,4rem)]"
           aria-labelledby="cta-heading"
         >
           <div className="mx-auto grid max-w-280 justify-items-start gap-4 px-4 sm:px-6">

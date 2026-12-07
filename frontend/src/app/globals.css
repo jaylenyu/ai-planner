@@ -85,26 +85,27 @@
 
   /* ---------- 비색상 토큰: comfortable 기본값 ---------- */
   /* radius */
+  /* 모서리 규칙(밀도와 무관하게 하나): 카드 16 · 안쪽 카드/목록 12 · 인풋/버튼 10 · 작은 요소 6 · 칩/배지 pill */
   --r-xs: 6px;
-  --r-sm: 12px;
-  --r-md: 16px;
-  --r-lg: 24px;
+  --r-sm: 10px; /* 인풋, 셀렉트, 텍스트영역 */
+  --r-md: 12px; /* 카드 안의 카드, 목록 항목 */
+  --r-lg: 16px; /* 카드, 다이얼로그 */
   --r-pill: 999px;
-  --r-btn: 999px; /* 버튼/칩의 모양: comfortable 은 pill, compact 는 작은 radius */
+  --r-btn: 10px; /* 버튼 */
   --r-chip: 999px;
   /* 선, 높이, 여백 */
   --bw: 1px;
-  --ctl-sm: 38px;
-  --ctl-md: 46px;
-  --ctl-lg: 54px;
-  --pad-card: 24px;
-  --gap-card: 16px;
-  --row-h: 56px; /* 목록/테이블 행 */
+  --ctl-sm: 32px;
+  --ctl-md: 40px;
+  --ctl-lg: 46px;
+  --pad-card: 18px;
+  --gap-card: 12px;
+  --row-h: 48px; /* 목록/테이블 행 */
   /* 글자 */
-  --fs-body: 1rem;
-  --fs-cell: 1rem;
-  --lh-body: 1.65;
-  --fs-btn: 0.9375rem;
+  --fs-body: 0.9375rem;
+  --fs-cell: 0.9375rem;
+  --lh-body: 1.6;
+  --fs-btn: 0.875rem;
   --fw-btn: 700;
   --fw-heading: 800;
   /* 그림자 */
@@ -224,12 +225,6 @@
 
 /* ---------- 3. 밀도: 데이터 화면 (라이브러리 목록, 워크스페이스, 설정, admin) ---------- */
 [data-density="compact"] {
-  --r-xs: 3px;
-  --r-sm: 4px;
-  --r-md: 6px;
-  --r-lg: 8px;
-  --r-btn: 6px;
-  --r-chip: 4px;
   --bw: 1px;
   --ctl-sm: 28px;
   --ctl-md: 36px;
@@ -252,6 +247,8 @@
 @media (pointer: coarse), (max-width: 639px) {
   :root {
     --ctl-sm: 44px;
+    --ctl-md: 44px;
+    --ctl-lg: 48px;
   }
   [data-density="compact"] {
     --ctl-sm: 44px;
@@ -338,7 +335,7 @@
   --shadow-btn: var(--sh-btn);
 
   /* 글자 크기: text-display text-h1 text-h2 text-h3 text-body-lg text-body text-cell text-caption text-label */
-  --text-display: clamp(2.25rem, 1.25rem + 4vw, 3.5rem);
+  --text-display: clamp(2rem, 1.25rem + 3.2vw, 3rem);
   --text-display--line-height: 1.15;
   --text-display--letter-spacing: -0.02em;
   --text-h1: clamp(1.75rem, 1.2rem + 2.2vw, 2.5rem);
