@@ -52,7 +52,7 @@ const TabsTrigger = React.forwardRef<
         variant === 'pill' &&
           'inline-flex min-h-(--ctl-sm) cursor-pointer items-center justify-center rounded-btn px-4 text-(length:--fs-btn) font-(weight:--fw-btn) whitespace-nowrap text-fg-muted transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-surface data-[state=active]:text-brand-700 data-[state=active]:shadow-[0_1px_2px_rgb(var(--shadow-rgb)/0.18)]',
         variant === 'underline' &&
-          '-mb-px inline-flex min-h-11 cursor-pointer items-center justify-center border-b-2 border-transparent px-4 text-(length:--fs-btn) font-(weight:--fw-btn) whitespace-nowrap text-fg-muted transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-brand-600 data-[state=active]:text-brand-700',
+          '-mb-px inline-flex min-h-10 cursor-pointer pointer-coarse:min-h-11 items-center justify-center border-b-2 border-transparent px-4 text-(length:--fs-btn) font-(weight:--fw-btn) whitespace-nowrap text-fg-muted transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-brand-600 data-[state=active]:text-brand-700',
         className,
       )}
       {...props}
