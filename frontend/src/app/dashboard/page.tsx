@@ -108,7 +108,6 @@ export default function DashboardPage() {
     <PageLayout>
       <div className="grid gap-6">
         <div className="grid gap-1">
-          <p className="text-label font-bold text-brand-700">Dashboard</p>
           <h1 className="text-h2">오늘의 커플 플랜 허브</h1>
           <p className="max-w-[60ch] break-keep text-body text-fg-muted">
             파트너 연결 상태와 최근 일정, 구독 상태를 한 번에 보고 바로 새 일정을 시작할 수 있습니다.

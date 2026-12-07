@@ -28,6 +28,8 @@ const buttonVariants = cva(
           'bg-brand-600 text-on-brand shadow-btn hover:bg-brand-hover active:shadow-(--sh-btn-active)',
         secondary: 'bg-brand-100 text-brand-700 hover:bg-brand-200 active:bg-brand-300 active:text-fg',
         ghost: 'border-border-strong text-fg hover:bg-surface-2 active:bg-border',
+        /** 테두리 없는 보조 동작. 목록 안에서 반복되는 링크성 버튼에 쓴다. */
+        quiet: 'text-brand-700 hover:bg-brand-100 active:bg-brand-200',
         danger:
           'bg-danger text-on-danger hover:shadow-[inset_0_0_0_999px_rgb(0_0_0/0.14)] active:shadow-[inset_0_0_0_999px_rgb(0_0_0/0.24)]',
       },
