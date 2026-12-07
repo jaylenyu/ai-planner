@@ -15,7 +15,7 @@ export function Footer() {
   return (
     <>
       <footer className="mt-auto border-t border-border bg-surface-2 text-fg-muted">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1.15fr_0.85fr_0.9fr] lg:gap-12">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-8 sm:px-6 lg:grid-cols-[1.15fr_0.85fr_0.9fr] lg:gap-10">
           <div className="space-y-3">
             <p className="text-lg font-extrabold tracking-tight text-fg">DatePlanner</p>
             <p className="max-w-md text-sm leading-6">

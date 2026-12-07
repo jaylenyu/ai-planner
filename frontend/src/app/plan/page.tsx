@@ -301,8 +301,8 @@ function PlanPageContent() {
         }}
       />
       <PageLayout className={isDraft && hasResultItems ? "pb-28 lg:pb-8" : undefined}>
-        <div className="grid gap-6">
-          <Card className="p-5 sm:p-8">
+        <div className="grid gap-4">
+          <Card className="p-4 sm:p-5">
             <PlanInputForm
               key={`${draft}:${initialMode}`}
               onSubmit={(rawInput, mode) => {
