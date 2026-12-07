@@ -523,6 +523,23 @@ body {
   animation: fadeInUp 0.4s var(--ease-out) both;
 }
 
+/* 목록 카드의 순차 등장. --i(0부터)가 클수록 늦게 시작하되 6번째 이후는 같이 나온다. */
+@keyframes staggerIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-stagger-in {
+  animation: staggerIn 0.24s var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 6) * 45ms);
+}
+
 .animate-fade-in {
   animation: fadeIn 0.25s var(--ease-out) both;
 }
