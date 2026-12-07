@@ -106,7 +106,7 @@ export default function DashboardPage() {
 
   return (
     <PageLayout>
-      <div className="grid gap-6">
+      <div className="grid gap-4">
         <div className="grid gap-1">
           <h1 className="text-h2">오늘의 커플 플랜 허브</h1>
           <p className="max-w-[60ch] break-keep text-body text-fg-muted">
@@ -114,8 +114,8 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="grid items-stretch gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-          <Card className="flex flex-col justify-between gap-5">
+        <div className="grid items-start gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+          <Card className="flex flex-col justify-between gap-4">
             <div className="grid gap-2">
               <Badge variant="neutral" icon={Users} className="justify-self-start">
                 파트너 / 커플 플랜
@@ -132,7 +132,7 @@ export default function DashboardPage() {
             </div>
           </Card>
 
-          <Card data-density="compact" className="flex flex-col justify-between gap-4">
+          <Card className="flex flex-col justify-between gap-4">
             <div className="grid gap-3">
               <h2 className="flex items-center gap-2 text-[1.0625rem] font-extrabold">
                 <Crown aria-hidden="true" className="size-4 text-brand-600" />
@@ -188,7 +188,7 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex gap-2">
               {MODE_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -196,7 +196,7 @@ export default function DashboardPage() {
                   aria-pressed={mode === option.value}
                   onClick={() => setMode(option.value)}
                   className={cn(
-                    "inline-flex min-h-(--ctl-md) cursor-pointer items-center justify-center gap-1.5 rounded-btn border-(length:--bw) px-4 text-(length:--fs-btn) font-bold transition-colors duration-(--dur-fast)",
+                    "inline-flex min-h-(--ctl-sm) cursor-pointer items-center justify-center gap-1.5 rounded-btn border-(length:--bw) px-4 text-(length:--fs-btn) font-bold transition-colors duration-(--dur-fast)",
                     mode === option.value
                       ? "border-brand-600 bg-brand-50 text-brand-700"
                       : "border-border-strong bg-surface text-fg hover:bg-surface-2",
@@ -225,7 +225,7 @@ export default function DashboardPage() {
             </div>
           </Card>
 
-          <Card data-density="compact" className="flex flex-col gap-3">
+          <Card className="flex flex-col gap-3">
             <h2 className="flex items-center gap-2 text-[1.0625rem] font-extrabold">
               <Bell aria-hidden="true" className="size-4 text-brand-600" />
               최근 활동
@@ -264,7 +264,7 @@ export default function DashboardPage() {
           </Card>
         </div>
 
-        <Card data-density="compact" className="flex flex-col gap-3">
+        <Card className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-[1.0625rem] font-extrabold">
               <Library aria-hidden="true" className="size-4 text-brand-600" />

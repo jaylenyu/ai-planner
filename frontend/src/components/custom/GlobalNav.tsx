@@ -42,10 +42,10 @@ function NavLink({ href, children }: { href: string; children: React.ReactNode }
     <Link
       href={href}
       aria-current={isActive ? "page" : undefined}
-      className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-sm border-b-2 px-0.5 text-sm transition-colors ${
+      className={`relative inline-flex h-full items-center whitespace-nowrap px-0.5 text-sm transition-colors after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-brand-600 after:transition-opacity after:duration-(--dur-fast) after:content-[''] ${
         isActive
-          ? "border-brand-600 font-bold text-fg"
-          : "border-transparent font-medium text-fg-muted hover:text-fg"
+          ? "font-bold text-fg after:opacity-100"
+          : "font-medium text-fg-muted after:opacity-0 hover:text-fg"
       }`}
     >
       {children}
@@ -96,7 +96,7 @@ export function GlobalNav() {
     <>
       {/* 상단 바 */}
       <header className="sticky top-0 z-50 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-1 sm:px-6">
+        <div className="mx-auto flex min-h-13 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <AppLogo size="md" showSubtitle />
 
           {/* 모바일/태블릿(<1024px): 알림 + 테마 + 마이페이지 + 로그아웃. 주 메뉴는 하단 탭 바 */}
@@ -143,7 +143,7 @@ export function GlobalNav() {
           </div>
 
           {/* 데스크톱 메뉴 (>=1024px) */}
-          <nav aria-label="주요 메뉴" className="hidden items-center gap-5 lg:flex">
+          <nav aria-label="주요 메뉴" className="hidden items-stretch gap-5 self-stretch lg:flex">
             {!hydrated ? null : isLoggedIn ? (
               <>
                 <NavLink href="/dashboard">대시보드</NavLink>
@@ -153,17 +153,23 @@ export function GlobalNav() {
                 <NavLink href="/workspace/settings">공유설정</NavLink>
                 {isAdmin && <NavLink href="/admin">관리자</NavLink>}
                 <NavLink href="/subscribe">구독</NavLink>
-                <NotificationBell />
-                <ThemeToggle />
-                <UserMenu />
+                <div className="flex items-center gap-3">
+                  <NotificationBell />
+                  <ThemeToggle />
+                  <UserMenu />
+                </div>
               </>
             ) : (
-              <div className="flex items-center gap-4">
-                <ThemeToggle />
+              <div className="flex items-stretch gap-4">
+                <div className="flex items-center">
+                  <ThemeToggle />
+                </div>
                 <NavLink href="/login">로그인</NavLink>
-                <Button asChild size="sm">
-                  <Link href="/register">시작하기</Link>
-                </Button>
+                <div className="flex items-center">
+                  <Button asChild size="sm">
+                    <Link href="/register">시작하기</Link>
+                  </Button>
+                </div>
               </div>
             )}
           </nav>
