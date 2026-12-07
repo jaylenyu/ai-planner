@@ -24,7 +24,7 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'group inline-flex min-h-11 shrink-0 cursor-pointer items-center disabled:cursor-not-allowed disabled:opacity-60',
+        'group inline-flex min-h-9 shrink-0 pointer-coarse:min-h-11 cursor-pointer items-center disabled:cursor-not-allowed disabled:opacity-60',
         className,
       )}
       {...props}

@@ -92,7 +92,7 @@ export function Chip({ type, pressed, className, children, ...props }: ChipProps
       className={cn(
         chipBase,
         color,
-        'min-h-11 cursor-pointer border-(length:--bw) border-transparent px-3.5 transition-colors duration-(--dur-fast)',
+        'min-h-9 cursor-pointer border-(length:--bw) border-transparent px-3 transition-colors duration-(--dur-fast) pointer-coarse:min-h-11 pointer-coarse:px-3.5',
         // 배경 틴트를 12% 보다 진하게 하면 라이트에서 food/attraction 글자 대비가 4.5:1 아래로 내려간다.
         // 그래서 hover/선택은 배경 대신 테두리 + 체크 아이콘으로 표시한다.
         'hover:border-[color-mix(in_srgb,var(--c)_45%,transparent)]',
