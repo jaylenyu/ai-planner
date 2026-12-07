@@ -2,8 +2,6 @@
 
 import { usePathname } from 'next/navigation';
 
-import { AppLogo } from '@/components/custom/AppLogo';
-
 /** 인증 화면 공통 링크(본문 안 텍스트 링크). 터치 영역 44px 이상. */
 export const authLinkClass =
   'inline-flex min-h-11 items-center font-bold text-brand-700 underline underline-offset-3 hover:text-brand-hover';
@@ -13,9 +11,6 @@ const TAGLINES: Record<string, string> = {
   '/register': '나만의 일정을 만들어보세요',
   '/auth/oauth/complete': '소셜 가입을 완료해주세요',
 };
-
-/** 비밀번호 찾기/재설정에서는 로고가 로그인 화면으로 돌아간다(기존 동작). */
-const LOGO_TO_LOGIN = new Set(['/forgot-password', '/reset-password']);
 
 /**
  * 로그인/가입/비밀번호/소셜 콜백이 공유하는 중앙 카드 셸. (auth) 라우트 그룹 layout 에서 한 번만 마운트된다.
@@ -28,10 +23,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <main id="main" className="flex flex-1 justify-center px-4 py-8 sm:items-center sm:py-14">
       <div className="w-full max-w-110">
-        <div className="mb-6 text-center sm:mb-8">
-          <AppLogo size="lg" href={LOGO_TO_LOGIN.has(pathname) ? '/login' : '/'} className="justify-center" />
-          {tagline ? <p className="mt-1 text-[0.9375rem] text-fg-muted">{tagline}</p> : null}
-        </div>
+        {tagline ? <p className="mb-5 text-center text-[0.9375rem] text-fg-muted sm:mb-6">{tagline}</p> : null}
         <div className="sm:rounded-lg sm:border-(length:--bw) sm:border-border sm:bg-surface sm:p-8 sm:shadow-card">
           {children}
         </div>
