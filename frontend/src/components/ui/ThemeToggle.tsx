@@ -1,25 +1,36 @@
 'use client';
 
-import { useRef } from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { useRef, useSyncExternalStore } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/hooks/useTheme';
 import type { ThemePreference } from '@/lib/theme';
 
-const OPTIONS: { value: ThemePreference; label: string; Icon: typeof Sun }[] = [
-  { value: 'system', label: '시스템', Icon: Monitor },
+const OPTIONS: { value: Exclude<ThemePreference, 'system'>; label: string; Icon: typeof Sun }[] = [
   { value: 'light', label: '라이트', Icon: Sun },
   { value: 'dark', label: '다크', Icon: Moon },
 ];
 
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+function subscribeSystem(callback: () => void) {
+  const mql = window.matchMedia(DARK_QUERY);
+  mql.addEventListener('change', callback);
+  return () => mql.removeEventListener('change', callback);
+}
+
+const readSystemDark = () => window.matchMedia(DARK_QUERY).matches;
+
 /**
- * 기본: 시스템/라이트/다크 라디오 3개. 마우스 포인터에서는 32px(WCAG 2.5.8 최소 24px 충족), 터치(pointer: coarse)에서는 44px 로 커진다. compact: 좁은 모바일 헤더용 한 개짜리 순환 버튼(44px, 누를 때마다 시스템 -> 라이트 -> 다크).
+ * 기본: 라이트/다크 라디오 2개. 저장된 선택이 없으면 기기(시스템) 설정을 따르고, 누르면 그 선택을 저장한다. 마우스 포인터에서는 32px(WCAG 2.5.8 최소 24px 충족), 터치(pointer: coarse)에서는 44px 로 커진다. compact: 좁은 모바일 헤더용 한 개짜리 전환 버튼(44px, 누를 때마다 라이트 <-> 다크).
  */
 export function ThemeToggle({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const { theme, setTheme } = useTheme();
+  const systemDark = useSyncExternalStore(subscribeSystem, readSystemDark, () => false);
+  const resolved = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   if (compact) {
-    const index = OPTIONS.findIndex((o) => o.value === theme);
+    const index = OPTIONS.findIndex((o) => o.value === resolved);
     const current = OPTIONS[index];
     const next = OPTIONS[(index + 1) % OPTIONS.length];
     return (
@@ -56,7 +67,7 @@ export function ThemeToggle({ className = '', compact = false }: { className?: s
       className={`inline-flex items-center gap-1 rounded-pill border border-border bg-surface p-1 ${className}`}
     >
       {OPTIONS.map(({ value, label, Icon }, i) => {
-        const selected = theme === value;
+        const selected = resolved === value;
         return (
           <button
             key={value}

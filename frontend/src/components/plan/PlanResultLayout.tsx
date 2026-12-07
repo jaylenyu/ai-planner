@@ -26,14 +26,14 @@ interface PlanResultLayoutProps {
  */
 export function PlanResultLayout({ header, map, mapFooter, notices, summary, list, busy, className }: PlanResultLayoutProps) {
   return (
-    <section aria-busy={busy || undefined} className={cn('flex flex-col gap-5', className)}>
+    <section aria-busy={busy || undefined} className={cn('flex flex-col gap-4', className)}>
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">{header}</div>
-      <div className="grid gap-5 lg:grid-cols-[28rem_minmax(0,1fr)] lg:items-start">
-        <div className="mx-auto grid w-full max-w-md min-w-0 content-start gap-5 lg:sticky lg:top-20 lg:mx-0 lg:max-w-none">
+      <div className="grid gap-4 lg:grid-cols-[26rem_minmax(0,1fr)] lg:items-start">
+        <div className="mx-auto grid w-full max-w-md min-w-0 content-start gap-4 lg:sticky lg:top-20 lg:mx-0 lg:max-w-none">
           {map}
           {mapFooter}
         </div>
-        <div className="grid min-w-0 content-start gap-5">
+        <div className="grid min-w-0 content-start gap-4">
           {notices}
           {summary}
           {list}

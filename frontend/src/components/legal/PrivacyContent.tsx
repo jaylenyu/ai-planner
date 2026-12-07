@@ -8,7 +8,7 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
       className={
         embedded
           ? 'space-y-8 text-sm leading-relaxed text-fg'
-          : 'rounded-3xl bg-surface p-10 shadow-pop'
+          : 'rounded-lg bg-surface p-10 shadow-pop'
       }
     >
       <header className="mb-10 border-b border-border pb-6">
@@ -200,7 +200,7 @@ export function PrivacyContent({ embedded = false }: PrivacyContentProps) {
             회사는 개인정보 보호와 관련한 업무를 총괄하는 개인정보 보호책임자를
             지정하고 있습니다.
           </p>
-          <div className="mt-3 rounded-2xl border border-border bg-surface-2 p-4 text-sm text-fg">
+          <div className="mt-3 rounded-md border border-border bg-surface-2 p-4 text-sm text-fg">
             <p className="font-semibold text-fg">개인정보 보호책임자</p>
             <p>이름: 유정인</p>
             <p>직책: CTO / 기술 총괄</p>
