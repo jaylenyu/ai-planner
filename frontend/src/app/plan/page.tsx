@@ -212,7 +212,7 @@ function PlanPageContent() {
                 일정이 완성됐어요!
               </h2>
               {"planId" in result && (
-                <Button asChild variant="ghost" size="sm">
+                <Button asChild variant="ghost" size="sm" className="animate-fade-in">
                   <Link href={result.workspace ? "/workspace" : "/library"}>
                     {result.workspace ? "커플 플랜으로 가기" : "보관함으로 가기"}
                   </Link>
@@ -270,6 +270,7 @@ function PlanPageContent() {
             <div className="min-w-0">
               <h3 className="sr-only">일정 상세</h3>
               <ScheduleList
+                staggerIn
                 items={result.items}
                 selectedOrder={selectedOrder}
                 onSelect={setSelectedOrder}
@@ -324,7 +325,7 @@ function PlanPageContent() {
 
       {isDraft && hasResultItems && (
         <>
-          <div className="fixed inset-x-0 bottom-[calc(57px+env(safe-area-inset-bottom,0px))] z-30 border-t-(length:--bw) border-border bg-surface px-4 py-3 lg:hidden">
+          <div className="fixed inset-x-0 bottom-[calc(57px+env(safe-area-inset-bottom,0px))] z-30 animate-fade-in-up border-t-(length:--bw) border-border bg-surface px-4 py-3 lg:hidden">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
               <p className="min-w-0 text-caption text-fg-muted">
                 <b className="block text-body text-fg">저장하면 보관함에 추가돼요</b>

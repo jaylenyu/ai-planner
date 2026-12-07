@@ -86,6 +86,7 @@ function createPin(item: PlanItem, selected: boolean): HTMLElement {
     'font-size:13px',
     'border:2px solid var(--map-ring)',
     'cursor:pointer',
+    'transition:transform 150ms var(--ease-out),box-shadow 150ms var(--ease-out)',
   ].join(';');
   stylePin(el, selected);
   return el;
@@ -250,7 +251,7 @@ export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewPro
   const selectedItem = items.find((i) => i.order === selectedOrder) ?? null;
 
   return (
-    <section aria-label="경로 지도" className="grid min-w-0 gap-2">
+    <section aria-label="경로 지도" className="grid min-w-0 animate-fade-in gap-2">
       <div className="flex items-center justify-between gap-2 lg:hidden">
         <p className="text-caption font-bold text-fg-muted">경로 · {items.length}개 장소</p>
         <div className="flex gap-2">
