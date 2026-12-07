@@ -159,7 +159,7 @@ function Choice({ type, ref, label, description, className, id, ...props }: Choi
     <label
       htmlFor={inputId}
       className={cn(
-        'flex min-h-11 cursor-pointer items-start gap-3 py-2.5 text-body has-disabled:cursor-not-allowed has-disabled:text-fg-muted',
+        'flex min-h-9 cursor-pointer items-start gap-2.5 py-1.5 text-body has-disabled:cursor-not-allowed has-disabled:text-fg-muted pointer-coarse:min-h-11 pointer-coarse:gap-3 pointer-coarse:py-2.5',
         className,
       )}
     >
@@ -168,7 +168,7 @@ function Choice({ type, ref, label, description, className, id, ...props }: Choi
         id={inputId}
         type={type}
         aria-describedby={descId}
-        className="mt-px size-5.5 shrink-0 cursor-pointer accent-brand-600 disabled:cursor-not-allowed"
+        className="mt-px size-5 shrink-0 cursor-pointer accent-brand-600 disabled:cursor-not-allowed"
         {...props}
       />
       <span>
@@ -268,7 +268,7 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
     );
     if (!label) return control;
     return (
-      <div className={cn('flex min-h-11 items-center justify-between gap-4', className)}>
+      <div className={cn('flex min-h-10 items-center justify-between gap-4 pointer-coarse:min-h-11', className)}>
         <div>
           <span id={labelId} className="text-body">
             {label}
