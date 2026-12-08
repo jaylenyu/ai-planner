@@ -23,7 +23,7 @@ export function AdminTable<T>({
 }) {
   return (
     <TableContainer>
-      <Table className="min-w-0">
+      <Table className="min-w-120">
         <thead>
           <tr>
             {columns.map((c) => (
