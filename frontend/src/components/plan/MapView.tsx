@@ -125,6 +125,9 @@ function createInfo(item: PlanItem, onClose: () => void): HTMLElement {
   return card;
 }
 
+/** SDK 스크립트가 이 시간 안에 안 뜨면 실패로 본다. */
+const SDK_WAIT_MS = 10_000;
+
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewProps) {
@@ -135,6 +138,8 @@ export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewPro
   const onSelectRef = useRef(onSelect);
   const [collapsed, setCollapsed] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // SDK 인증 실패·로드 실패·초기화 예외 시 단순 경로도로 대체한다(에러 화면으로 빠지지 않게).
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     selectedRef.current = selectedOrder;
@@ -146,6 +151,7 @@ export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewPro
     // 인증 실패 핸들러 (문서 권장)
     window.navermap_authFailure = () => {
       console.error('Naver Maps 인증 실패: ncpKeyId와 웹 서비스 URL을 확인하세요.');
+      setFailed(true);
     };
   }, []);
 
@@ -153,6 +159,16 @@ export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewPro
     if (!mapRef.current || items.length === 0) return;
 
     const initMap = () => {
+      if (!window.naver?.maps || !mapRef.current) return;
+      try {
+        buildMap();
+      } catch (error) {
+        console.error('Naver Maps 초기화 실패', error);
+        setFailed(true);
+      }
+    };
+
+    const buildMap = () => {
       if (!window.naver?.maps || !mapRef.current) return;
 
       const center = new window.naver.maps.LatLng(items[0].lat, items[0].lng);
@@ -227,10 +243,14 @@ export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewPro
       initMap();
     } else {
       // Naver Maps SDK가 아직 로드 안된 경우 대기
+      const startedAt = Date.now();
       const interval = setInterval(() => {
         if (window.naver?.maps) {
           clearInterval(interval);
           initMap();
+        } else if (Date.now() - startedAt > SDK_WAIT_MS) {
+          clearInterval(interval);
+          setFailed(true);
         }
       }, 200);
       return () => clearInterval(interval);
@@ -273,7 +293,7 @@ export function MapView({ items, polyline, selectedOrder, onSelect }: MapViewPro
           collapsed ? 'hidden' : expanded ? 'h-[70dvh] lg:h-auto' : 'aspect-square',
         )}
       >
-        {hasNaverKey ? (
+        {hasNaverKey && !failed ? (
           <div ref={mapRef} id="naver-map" className="size-full" />
         ) : (
           <MapFallback items={items} polyline={polyline} selectedOrder={selectedOrder} onSelect={onSelect} selectedItem={selectedItem} />
